@@ -94,8 +94,12 @@ function tagMenus(node) {
     const menus = node.matches('.ctx-menu')
         ? [node]
         : [...node.querySelectorAll('.ctx-menu')];
+    const popupOn = document.body.classList.contains('qrp-on');
     menus.forEach(m => {
         m.classList.add('qrp-menu');
+        if (popupOn) {
+            m.querySelectorAll('.ctx-item').forEach(it => it.classList.add('menu_button'));
+        }
         if (!m.__qrpScrollGuard) {
             m.__qrpScrollGuard = true;
             m.addEventListener('click', e => {

@@ -82,6 +82,9 @@ body.qrp-on .ctx-blocker > .ctx-menu .ctx-header {
 }
 
 body.qrp-on .ctx-blocker > .ctx-menu .ctx-item {
+    width: auto;
+    margin: 0;
+    padding: 4px 8px; /* [수치 조절] 버튼 안쪽 여백 (상하 좌우) */
     align-items: center;
     justify-content: center;
     column-gap: 0.5em;
@@ -89,9 +92,6 @@ body.qrp-on .ctx-blocker > .ctx-menu .ctx-item {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    border: 1px solid var(--SmartThemeBorderColor);
-    border-radius: 5px;
-    background-color: var(--SmartThemeBlurTintColor);
 }
 
 body.qrp-on .ctx-blocker > .ctx-menu .ctx-item .qr--button-label {
@@ -101,7 +101,6 @@ body.qrp-on .ctx-blocker > .ctx-menu .ctx-item .qr--button-label {
     white-space: nowrap;
 }
 
-body.qrp-on .ctx-blocker > .ctx-menu .ctx-item:hover,
 body.qrp-on .ctx-blocker > .ctx-menu .ctx-item:active {
     background-color: var(--white30a);
 }
@@ -124,9 +123,15 @@ body.qrp-on .ctx-blocker > .ctx-menu .ctx-sub-menu {
     z-index: 1;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 1000px) {
     body.qrp-on .ctx-blocker > .ctx-menu {
-        max-height: min(80vh, calc(100dvh - 2em));
+        max-height: min(80dvh, calc(100dvh - 2em));
+        gap: 5px 6px;
+        padding: 8px 12px 12px;
+    }
+
+    body.qrp-on .ctx-blocker > .ctx-menu .ctx-item {
+        padding: 3px 6px; /* [수치 조절] 모바일 버튼 안쪽 여백 (상하 좌우, .menu_button 기준) */
     }
 }
 
