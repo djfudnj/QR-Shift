@@ -84,7 +84,7 @@ body.qrp-on .ctx-blocker > .ctx-menu .ctx-header {
 body.qrp-on .ctx-blocker > .ctx-menu .ctx-item {
     width: auto;
     margin: 0;
-    padding: 4px 8px; /* [수치 조절] 버튼 안쪽 여백 (상하 좌우) */
+    padding: 4px 8px !important; /* [수치 조절] 버튼 안쪽 여백 (상하 좌우) */
     align-items: center;
     justify-content: center;
     column-gap: 0.5em;
@@ -130,8 +130,9 @@ body.qrp-on .ctx-blocker > .ctx-menu .ctx-sub-menu {
         padding: 8px 12px 12px;
     }
 
-    body.qrp-on .ctx-blocker > .ctx-menu .ctx-item {
-        padding: 3px 6px; /* [수치 조절] 모바일 버튼 안쪽 여백 (상하 좌우, .menu_button 기준) */
+    body.qrp-on .ctx-blocker > .ctx-menu .ctx-item,
+    body.qrp-on .ctx-blocker > .ctx-menu .list-group-item.ctx-item {
+        padding: 3px 6px !important; /* [수치 조절] 모바일 버튼 안쪽 여백 (상하 좌우, .menu_button 기준) */
     }
 }
 
