@@ -111,10 +111,10 @@ body.qrp-on .ctx-blocker > .ctx-menu .ctx-header {
     text-align: center;
 }
 
-/* [수치 조절] 세트 구분선 스타일 및 불투명도(85%) */
+/* [수치 조절] 세트 구분선 스타일 및 불투명도(50%, 글자색 기준) */
 body.qrp-on .ctx-blocker > .ctx-menu .ctx-item + .ctx-header {
-    border-top: 1px dashed var(--SmartThemeBorderColor);
-    border-top-color: color-mix(in srgb, var(--SmartThemeBorderColor) 85%, transparent);
+    border-top: 1px dashed currentColor;
+    border-top-color: color-mix(in srgb, currentColor 30%, transparent);
     margin-top: 4px;
     padding-top: 8px;
 }
