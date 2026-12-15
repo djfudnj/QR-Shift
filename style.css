@@ -1,0 +1,689 @@
+/* Quick Reply Plus — 컨텍스트 메뉴를 중앙 팝업으로 표시 */
+
+/* =========================================================
+   1. QR 팝업 모달
+   ========================================================= */
+body.qrp-on .ctx-blocker {
+    position: fixed !important;
+    inset: 0 !important;
+    z-index: 99999;
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--black30a);
+    backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
+    -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
+}
+
+body.no-blur.qrp-on .ctx-blocker {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu {
+    position: relative !important;
+    inset: auto !important;
+    top: auto !important;
+    left: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: none !important;
+    margin: 0 !important;
+
+    /* [수치 조절] 기본 팝업 너비 및 최대 높이 */
+    width: min(var(--qrp-width, 380px), 92vw);
+    max-width: min(92vw, calc(100dvw - 2em));
+    max-height: min(78vh, calc(100dvh - 2em));
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.3) transparent;
+    box-sizing: border-box;
+
+    display: grid !important;
+    grid-template-columns: repeat(var(--qrp-cols, 2), minmax(0, 1fr));
+    gap: 6px 8px; /* [수치 조절] 버튼 간격 (행 열) */
+    align-content: start;
+
+    padding: 8px 14px 14px; /* [수치 조절] 팝업 안쪽 여백 (상 좌우 하) */
+    background-color: var(--SmartThemeBlurTintColor);
+    color: var(--SmartThemeBodyColor);
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 10px;
+    box-shadow: 0px 0px 14px var(--black70a);
+    font-size: var(--mainFontSize);
+    text-align: center;
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu::-webkit-scrollbar {
+    width: 6px; /* [수치 조절] 스크롤바 너비 */
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu::-webkit-scrollbar-thumb {
+    background-color: rgba(255, 255, 255, 0.3);
+    border-radius: 3px;
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-item,
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-header {
+    opacity: 1;
+    min-width: 0;
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-item {
+    align-items: center;
+    justify-content: center;
+    column-gap: 0.5em;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    border: 1px solid var(--SmartThemeBorderColor);
+    border-radius: 5px;
+    background-color: var(--SmartThemeBlurTintColor);
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-item .qr--button-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-item:hover,
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-item:active {
+    background-color: var(--white30a);
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-header {
+    grid-column: 1 / -1;
+    justify-content: center;
+    text-align: center;
+}
+
+/* [수치 조절] 세트 구분선 스타일 및 불투명도(85%) */
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-item + .ctx-header {
+    border-top: 1px dashed var(--SmartThemeBorderColor);
+    border-top-color: color-mix(in srgb, var(--SmartThemeBorderColor) 85%, transparent);
+    margin-top: 4px;
+    padding-top: 8px;
+}
+
+body.qrp-on .ctx-blocker > .ctx-menu .ctx-sub-menu {
+    z-index: 1;
+}
+
+@media (max-width: 600px) {
+    body.qrp-on .ctx-blocker > .ctx-menu {
+        max-height: min(80vh, calc(100dvh - 2em));
+    }
+}
+
+body.qrp-empty-menu .qr--button.qrp-empty-qr > .qr--button-expander {
+    display: none !important;
+}
+
+body.qrp-empty-menu .qr--button.qrp-empty-qr {
+    cursor: pointer;
+}
+
+@media (pointer: coarse) {
+    body.qrp-editor-fix #qr--modalEditor .drag-handle {
+        touch-action: none;
+    }
+}
+
+/* =========================================================
+   2. 설정 패널
+   ========================================================= */
+.qrp-settings {
+    --qrps-sp: var(--spacing, 0.25rem);
+    --qrps-line: var(--grey5050a, rgba(128, 128, 128, 0.5));
+    --qrps-divider: 1px dashed var(--qrps-line);
+    --qrps-radius: var(--radius-lg, 0.5rem);
+    --qrps-accent: var(--SmartThemeQuoteColor, #4a90d9);
+    --qrps-track-off: var(--color-gray-300, #d1d5db);
+    --qrps-thumb: var(--color-white, #fff);
+    --qrps-strong: var(--font-weight-semibold, 600);
+}
+
+.qrp-settings .qrp-box {
+    margin: calc(var(--qrps-sp) * 3) 0;
+    padding: calc(var(--qrps-sp) * 3) calc(var(--qrps-sp) * 3.75);
+    border: 1px solid var(--qrps-line);
+    border-radius: var(--qrps-radius);
+    min-inline-size: 0;
+}
+
+.qrp-settings .qrp-box legend {
+    width: auto;
+    margin: 0;
+    padding: 0 calc(var(--qrps-sp) * 1.5);
+    font-size: 0.85em;
+    opacity: 0.7;
+    border: 0;
+}
+
+.qrp-settings .qrp-box legend i {
+    margin-right: calc(var(--qrps-sp) * 1.5);
+}
+
+.qrp-settings .qrp-item {
+    padding: calc(var(--qrps-sp) * 3) 0;
+}
+
+.qrp-settings .qrp-item + .qrp-item {
+    border-top: var(--qrps-divider);
+}
+
+.qrp-settings .qrp-box legend + .qrp-item {
+    padding-top: 0;
+}
+
+.qrp-settings .qrp-item:last-child {
+    padding-bottom: 0;
+}
+
+.qrp-settings .qrp-item.qrp-disabled {
+    opacity: 0.4;
+    pointer-events: none;
+}
+
+.qrp-settings .qrp-desc {
+    display: block;
+    opacity: 0.65;
+    line-height: 1.4;
+    margin: 0;
+}
+
+.qrp-settings .qrp-hint {
+    display: block;
+    margin-top: 4px;
+    opacity: 0.65;
+}
+
+.qrp-settings .qrp-sub-title {
+    margin-bottom: calc(var(--qrps-sp) * 1.5);
+    font-weight: var(--qrps-strong);
+}
+
+.qrp-settings .qrp-opt-title {
+    font-weight: var(--qrps-strong);
+}
+
+.qrp-settings .qrp-item select.text_pole,
+.qrp-settings .qrp-item input.text_pole {
+    margin-top: 6px;
+}
+
+.qrp-settings .qrp-item .qrp-sub-title + select.text_pole {
+    margin-top: 0;
+}
+
+.qrp-settings .qrp-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--qrps-sp) * 3);
+}
+
+.qrp-settings .qrp-head-btns {
+    display: flex;
+    align-items: center;
+    gap: var(--qrps-sp);
+    flex: 0 0 auto;
+}
+
+.qrp-settings .qrp-icon-btn {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: calc(var(--qrps-sp) * 1) calc(var(--qrps-sp) * 2);
+    background: none;
+    border: 0;
+    color: inherit;
+    opacity: 0.6;
+    cursor: pointer;
+}
+
+.qrp-settings .qrp-icon-btn:hover:not(:disabled) {
+    opacity: 1;
+}
+
+.qrp-settings .qrp-icon-btn:disabled {
+    opacity: 0.25;
+    cursor: not-allowed;
+}
+
+.qrp-settings .qrp-dirty {
+    margin-left: 4px;
+    font-weight: normal;
+    font-size: 0.85em;
+    color: var(--qrps-accent);
+}
+
+.qrp-settings .qrp-range {
+    width: 100%;
+    margin: 6px 0 0;
+}
+
+.qrp-settings .qrp-opt {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--qrps-sp) * 3);
+    margin: 0 0 var(--qrps-sp);
+    cursor: pointer;
+}
+
+.qrp-settings .qrp-opt-title {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.qrp-settings .qrp-switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 16px;
+}
+
+.qrp-settings .qrp-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.qrp-settings .qrp-slider {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--qrps-track-off);
+    transition: background-color 0.3s;
+}
+
+.qrp-settings .qrp-slider::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    background: var(--qrps-thumb);
+    transform: translateY(-50%);
+    transition: transform 0.3s;
+}
+
+.qrp-settings .qrp-switch input:checked + .qrp-slider {
+    background: var(--qrps-accent);
+}
+
+.qrp-settings .qrp-switch input:checked + .qrp-slider::after {
+    transform: translate(14px, -50%);
+}
+
+.qrp-settings .qrp-switch input:focus-visible + .qrp-slider {
+    outline: 1px solid var(--qrps-accent);
+    outline-offset: 1px;
+}
+
+.qrp-settings .qrp-mode {
+    display: flex;
+    gap: calc(var(--qrps-sp) * 2);
+    margin-bottom: calc(var(--qrps-sp) * 2);
+}
+
+.qrp-settings .qrp-mode.qrp-send-side {
+    margin-top: calc(var(--qrps-sp) * 3);
+    margin-bottom: 0;
+}
+
+.qrp-settings .qrp-mode-opt {
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--qrps-sp) * 2);
+    padding: calc(var(--qrps-sp) * 2) calc(var(--qrps-sp) * 3);
+    border: 1px solid var(--qrps-line);
+    border-radius: var(--qrps-radius);
+    cursor: pointer;
+}
+
+.qrp-settings .qrp-mode-opt input {
+    margin: 0;
+}
+
+.qrp-settings .qrp-mode-opt:has(input:checked) {
+    border-color: var(--qrps-accent);
+    background: var(--black30a);
+}
+
+.qrp-settings .qrp-mode-opt:has(input:disabled) {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+.qrp-settings .qrp-model-row {
+    display: flex;
+    align-items: stretch;
+    gap: calc(var(--qrps-sp) * 1.5);
+    margin-top: 6px;
+}
+
+.qrp-settings .qrp-model-row select.text_pole,
+.qrp-settings .qrp-model-row input.text_pole {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+}
+
+.qrp-settings .qrp-model-del,
+.qrp-settings .qrp-model-add {
+    flex: 0 0 auto;
+    margin: 0;
+    padding: 0 calc(var(--qrps-sp) * 3);
+    border: 1px solid var(--qrps-line);
+    border-radius: var(--qrps-radius);
+    background: none;
+    color: inherit;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.qrp-settings .qrp-model-add {
+    font-size: 0.9em;
+    opacity: 0.85;
+}
+
+.qrp-settings .qrp-model-add:hover:not(:disabled) {
+    opacity: 1;
+    background: var(--white30a);
+}
+
+.qrp-settings .qrp-model-add:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+}
+
+/* =========================================================
+   3. Char Placeholder 팝업
+   ========================================================= */
+.qrp-name-popup {
+    text-align: left;
+    font-size: calc(var(--mainFontSize, 16px) * 0.9);
+    --qrps-line: var(--grey5050a, rgba(128, 128, 128, 0.5));
+    --qrps-radius: var(--radius-lg, 0.5rem);
+    --qrps-accent: var(--SmartThemeQuoteColor, #4a90d9);
+}
+
+.qrp-name-popup .qrp-popup-title {
+    margin: 0 0 0.75rem;
+    text-align: center;
+    font-size: 1.15em;
+}
+
+.qrp-name-popup .qrp-popup-hint {
+    margin: 0 0 0.75rem;
+    text-align: center;
+    font-size: 0.85em;
+    opacity: 0.65;
+}
+
+.qrp-name-popup .qrp-popup-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.qrp-name-popup .qrp-popup-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--qrps-line);
+    border-radius: var(--qrps-radius);
+    cursor: pointer;
+}
+
+.qrp-name-popup .qrp-popup-icon {
+    flex: 0 0 auto;
+    width: 1.2em;
+    text-align: center;
+    opacity: 0.8;
+}
+
+.qrp-name-popup .qrp-popup-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.qrp-name-popup .qrp-popup-item:hover,
+.qrp-name-popup .qrp-popup-item:focus-visible {
+    background: var(--white30a, rgba(255, 255, 255, 0.12));
+    outline: none;
+}
+
+.qrp-name-popup .qrp-popup-item.qrp-active {
+    border-color: var(--qrps-accent);
+    background: var(--black30a);
+}
+
+.qrp-name-popup .qrp-popup-del {
+    flex: 0 0 auto;
+    opacity: 0.55;
+}
+
+.qrp-name-popup .qrp-popup-del:hover,
+.qrp-name-popup .qrp-popup-del:focus-visible {
+    opacity: 1;
+}
+
+.qrp-name-popup .qrp-popup-swap {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    margin: 0;
+    padding: 0.6rem 0.75rem;
+    border: 1px solid var(--qrps-line);
+    border-radius: var(--qrps-radius);
+    cursor: pointer;
+}
+
+.qrp-name-popup .qrp-popup-swap > i:first-child {
+    width: 1.2em;
+    text-align: center;
+    opacity: 0.8;
+}
+
+.qrp-name-popup .qrp-popup-swap:focus-visible {
+    background: var(--white30a, rgba(255, 255, 255, 0.12));
+    outline: none;
+}
+
+.qrp-name-popup .qrp-popup-switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 16px;
+}
+
+.qrp-name-popup .qrp-popup-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.qrp-name-popup .qrp-popup-slider {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--color-gray-300, #d1d5db);
+    transition: background-color 0.3s;
+}
+
+.qrp-name-popup .qrp-popup-slider::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    background: var(--color-white, #fff);
+    transform: translateY(-50%);
+    transition: transform 0.3s;
+}
+
+.qrp-name-popup .qrp-popup-switch input:checked + .qrp-popup-slider {
+    background: var(--qrps-accent);
+}
+
+.qrp-name-popup .qrp-popup-switch input:checked + .qrp-popup-slider::after {
+    transform: translate(14px, -50%);
+}
+
+.qrp-name-popup .qrp-popup-seg-title {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.35rem;
+    font-size: 0.85em;
+}
+
+.qrp-name-popup .qrp-popup-seg-title > span {
+    opacity: 0.7;
+}
+
+.qrp-name-popup .qrp-popup-info {
+    cursor: pointer;
+    opacity: 0.55;
+}
+
+.qrp-name-popup .qrp-popup-info:hover,
+.qrp-name-popup .qrp-popup-info:focus-visible,
+.qrp-name-popup .qrp-popup-info.qrp-active {
+    opacity: 1;
+    outline: none;
+}
+
+.qrp-name-popup .qrp-popup-seg {
+    display: flex;
+    gap: 0.4rem;
+    margin: 0.5rem 0; /* [수치 조절] 버튼 위아래 여백 */
+}
+
+.qrp-name-popup .qrp-popup-seg-btn {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0.4rem 0.5rem;
+    text-align: center;
+    font-size: 0.9em;
+    border: 1px solid var(--qrps-line);
+    border-radius: var(--qrps-radius);
+    cursor: pointer;
+}
+
+.qrp-name-popup .qrp-popup-seg-btn:hover,
+.qrp-name-popup .qrp-popup-seg-btn:focus-visible {
+    background: var(--white30a, rgba(255, 255, 255, 0.12));
+    outline: none;
+}
+
+.qrp-name-popup .qrp-popup-seg-btn.qrp-active {
+    border-color: var(--qrps-accent);
+    background: var(--black30a);
+}
+
+.qrp-name-popup .qrp-popup-seg-desc {
+    display: none;
+    margin: 0.35rem 0 0;
+    font-size: 0.8em;
+    opacity: 0.6;
+    line-height: 1.4;
+}
+
+.qrp-name-popup .qrp-popup-section + .qrp-popup-section {
+    margin-top: 0.9rem;
+    padding-top: 0.9rem;
+    border-top: 1px dashed var(--qrps-line);
+}
+
+.qrp-name-popup .qrp-popup-add .qrp-popup-label {
+    opacity: 0.5;
+}
+
+.qrp-name-popup .qrp-popup-seg-desc.qrp-open {
+    display: block;
+}
+
+.qrp-name-popup .qrp-popup-seg-desc > div + div {
+    margin-top: 0.35rem;
+}
+
+.qrp-name-popup .qrp-popup-note {
+    margin: 0.35rem 0 0;
+    font-size: 0.8em;
+    line-height: 1.4;
+    opacity: 0.6;
+}
+
+.qrp-name-popup .qrp-popup-tabs {
+    display: flex;
+    gap: 0;
+    margin: 0 0 0.9rem;
+    border-bottom: 1px solid var(--qrps-line);
+}
+
+.qrp-name-popup .qrp-popup-tab {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0.55rem 0.5rem;
+    margin-bottom: -1px;
+    text-align: center;
+    font-size: 0.85em;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    opacity: 0.6;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    background: transparent;
+    cursor: pointer;
+    transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.qrp-name-popup .qrp-popup-tab:hover,
+.qrp-name-popup .qrp-popup-tab:focus-visible {
+    opacity: 0.9;
+    background: var(--white30a, rgba(255, 255, 255, 0.08));
+    outline: none;
+}
+
+.qrp-name-popup .qrp-popup-tab.qrp-active {
+    opacity: 1;
+    font-weight: var(--qrps-strong, 600);
+    border-bottom-color: var(--qrps-accent);
+    background: var(--black30a);
+}
+
+.qrp-name-popup .qrp-popup-swap + .qrp-popup-swap {
+    margin-top: 0.5rem;
+}
