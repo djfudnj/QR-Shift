@@ -1270,6 +1270,8 @@ function addNameItem($into, icon, label, { active = false, muted = false, onClic
     $into.append($item);
 }
 
+let swapInfoOpen = false; // Name 탭 Swap 설명 펼침 상태
+
 function renderNameTab($page, rerender) {
     const { callGenericPopup, POPUP_TYPE } = getCtx();
     const { name: current, bookmarks } = readStore();
@@ -1300,8 +1302,22 @@ function renderNameTab($page, rerender) {
 
     const $swapSection = $('<div class="qrp-popup-section"></div>').appendTo($page);
     addSettingToggle($swapSection, 'fa-solid fa-right-left', 'Swap {{char}} ↔ {{user}}', 'swapUser');
-    $swapSection.append($('<div class="qrp-popup-note"></div>').text(
-        'Swapped only while this is on. Turn it off and {{char}} / {{user}} go back to normal; nothing is changed permanently.'));
+    // 스위치 이름 바로 옆의 info 아이콘: 누를 때만 설명 표시
+    const $info = $('<i class="fa-solid fa-circle-info qrp-popup-info" role="button" tabindex="0" title="What is this?" aria-label="What is this?"></i>')
+        .toggleClass('qrp-active', swapInfoOpen)
+        .attr('aria-expanded', String(swapInfoOpen))
+        .insertAfter($swapSection.find('.qrp-popup-label'));
+    const $desc = $('<div class="qrp-popup-seg-desc"></div>')
+        .text('Swapped only while this is on. Turn it off and {{char}} / {{user}} go back to normal; nothing is changed permanently.')
+        .toggleClass('qrp-open', swapInfoOpen)
+        .appendTo($swapSection);
+    onActivate($info, (e) => {
+        e.preventDefault();  // label 안이라 막지 않으면 스위치가 같이 눌림
+        e.stopPropagation();
+        swapInfoOpen = !swapInfoOpen;
+        $info.toggleClass('qrp-active', swapInfoOpen).attr('aria-expanded', String(swapInfoOpen));
+        $desc.toggleClass('qrp-open', swapInfoOpen);
+    });
 }
 
 let scopeInfoOpen = false; // Scope 탭 설명 펼침 상태
@@ -1527,6 +1543,7 @@ async function openNamePopup() {
 
     scopeInfoOpen = false;
     connInfoOpen = false;
+    swapInfoOpen = false;
     let activeTab = 'name';
     let listScroll = 0;           // 다시 그려도 이름 목록의 스크롤 위치 유지
 
@@ -1605,7 +1622,7 @@ function settingsHtml(s) {
         <div class="inline-drawer-content">
 
             <fieldset class="qrp-box">
-                <legend><i class="fa-solid fa-table-cells-large"></i>Popup Menu</legend>
+                <legend class="qrp-fold-toggle" tabindex="0" role="button" aria-expanded="true"><i class="fa-solid fa-table-cells-large"></i>Popup Menu<i class="fa-solid fa-chevron-right qrp-chevron"></i></legend>
                 <div class="qrp-item">
                     ${switchHtml('qrp_enabled', 'Use popup mode', s.enabled)}
                     <small class="qrp-desc">Shows the Quick Reply context menu (the one opened with the ⋮ button) as a centered popup instead of a small dropdown.</small>
@@ -1657,10 +1674,11 @@ function settingsHtml(s) {
                         <label class="qrp-mode-opt"><input type="radio" name="qrp_pos" value="topbar"><span>Below top bar</span></label>
                     </div>
                 </div>
+                <small class="qrp-fold-hint">Click to expand: popup mode, columns, size, look and position.</small>
             </fieldset>
 
             <fieldset class="qrp-box">
-                <legend><i class="fa-solid fa-plug"></i>Command Connection</legend>
+                <legend class="qrp-fold-toggle" tabindex="0" role="button" aria-expanded="true"><i class="fa-solid fa-plug"></i>Command Connection<i class="fa-solid fa-chevron-right qrp-chevron"></i></legend>
                 <div class="qrp-item">
                     ${switchHtml('qrp_profile_enabled', 'Switch connection for commands', s.profileEnabled)}
                     <small class="qrp-desc">Temporarily switches to the connection below only while /gen or /genraw runs, then switches back.</small>
@@ -1703,10 +1721,11 @@ function settingsHtml(s) {
                     ${switchHtml('qrp_conn_tab', 'Show Connection tab in Char Placeholder', s.connTab)}
                     <small class="qrp-desc">Adds a tab after Group in the Char Placeholder popup to manage these connection settings.</small>
                 </div>
+                <small class="qrp-fold-hint">Click to expand: the connection used by /gen and /genraw.</small>
             </fieldset>
 
             <fieldset class="qrp-box">
-                <legend><i class="fa-solid fa-sliders"></i>Other Settings</legend>
+                <legend class="qrp-fold-toggle" tabindex="0" role="button" aria-expanded="true"><i class="fa-solid fa-sliders"></i>Other Settings<i class="fa-solid fa-chevron-right qrp-chevron"></i></legend>
                 <div class="qrp-item">
                     ${switchHtml('qrp_empty_menu', 'Hide ⋮ button on empty QRs', s.emptyQrOpensMenu, true)}
                     <small class="qrp-desc qrp-desc-fold">For an empty Quick Reply (no message) with a Context Menu, hides its ⋮ button and opens the menu when you click the QR button itself. Works with or without popup mode.</small>
@@ -1731,6 +1750,7 @@ function settingsHtml(s) {
                     ${switchHtml('qrp_sync_rename', 'Sync Context Menu links on QR set rename', s.syncContextOnRename)}
                     <small class="qrp-desc">When you rename a Quick Reply Set, updates and saves Context Menu links referencing it across other sets and removes the leftover old set file so it is not duplicated on reload. Turn this off if SillyTavern fixes the problem itself.</small>
                 </div>
+                <small class="qrp-fold-hint">Click to expand: empty QR buttons, the send bar button and fixes.</small>
             </fieldset>
 
         </div>
@@ -2015,6 +2035,13 @@ function buildSettings() {
     bindPopupMenuControls();
     bindConnectionControls();
     bindOtherControls();
+
+    // 박스 접기/펼치기 (옵시디언 콜아웃 방식, 기본은 펼침)
+    onActivate($('.qrp-settings .qrp-fold-toggle, .qrp-settings .qrp-fold-hint'), (e) => {
+        const $box = $(e.currentTarget).closest('.qrp-box');
+        const collapsed = $box.toggleClass('qrp-collapsed').hasClass('qrp-collapsed');
+        $box.children('legend').attr('aria-expanded', String(!collapsed));
+    });
 
     onActivate($('.qrp-settings .qrp-info-btn'), (e) => {
         e.preventDefault(); // label 안이라 막지 않으면 스위치가 같이 눌림

@@ -280,6 +280,43 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     margin-right: calc(var(--qrps-sp) * 1.5);
 }
 
+/* 접을 수 있는 박스: 접으면 제목 + 안내 문구만 남김 */
+.qrp-settings .qrp-fold-toggle {
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+}
+
+.qrp-settings .qrp-box legend i.qrp-chevron {
+    margin: 0 0 0 calc(var(--qrps-sp) * 1.5);
+    font-size: 0.8em;
+    transition: transform 0.2s;
+}
+
+.qrp-settings .qrp-box:not(.qrp-collapsed) .qrp-chevron {
+    transform: rotate(90deg);
+}
+
+.qrp-settings .qrp-fold-hint {
+    display: none;
+    opacity: 0.65;
+    line-height: 1.4;
+    cursor: pointer;
+}
+
+.qrp-settings .qrp-box.qrp-collapsed > .qrp-fold-hint {
+    display: block;
+}
+
+.qrp-settings .qrp-box.qrp-collapsed > *:not(legend):not(.qrp-fold-hint) {
+    display: none !important;
+}
+
+/* 안내 문구가 맨 끝에 있으므로 그 앞 칸이 마지막 칸 */
+.qrp-settings .qrp-box > .qrp-item:nth-last-child(2) {
+    padding-bottom: 0;
+}
+
 .qrp-settings .qrp-item {
     padding: calc(var(--qrps-sp) * 3) 0;
 }
