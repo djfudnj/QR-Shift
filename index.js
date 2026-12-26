@@ -1,5 +1,5 @@
 /**
- * Quick Reply Plus
+ * QR Shift
  * - 퀵리플라이 컨텍스트 메뉴(⋮)를 화면 중앙 모달 팝업으로 표시
  * - /gen, /genraw 실행 시 지정한 연결(프로파일 또는 프리셋+모델)로 자동 전환 및 복귀
  * - /gen, /genraw 실행 시 {{char}} 및 관련 플레이스홀더를 캐릭터/그룹별 지정 이름으로 대체
@@ -63,9 +63,9 @@ const getCtx = () => SillyTavern.getContext();
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const warn = (msg) => toastr.warning(msg, 'Quick Reply Plus');
+const warn = (msg) => toastr.warning(msg, 'QR Shift');
 
-const showError = (msg) => toastr.error(msg, 'Quick Reply Plus');
+const showError = (msg) => toastr.error(msg, 'QR Shift');
 
 // role="button" 요소를 Enter/Space로도 누를 수 있게 함. 자식에서 올라온 키 입력은 무시
 function onActivate($el, handler) {
@@ -413,7 +413,7 @@ async function doSwitch(s) {
         }
     } catch (e) {
         console.error('[qrp] Failed to switch the connection', e);
-        toastr.error('Failed to switch the connection. Please check your settings.', 'Quick Reply Plus');
+        toastr.error('Failed to switch the connection. Please check your settings.', 'QR Shift');
     }
 }
 
@@ -447,7 +447,7 @@ async function leaveRun() {
             }
         } catch (e) {
             console.error('[qrp] Failed to restore the connection', e);
-            toastr.error('Could not restore the original connection. Please check it manually.', 'Quick Reply Plus');
+            toastr.error('Could not restore the original connection. Please check it manually.', 'QR Shift');
         }
     })();
     restoring = done;
@@ -912,7 +912,7 @@ async function setCharName(v) {
     const name = sanitizeName(v);
     const saved = await trySaveStore({ ...readStore(), name },
         'Failed to save the {{char}} name', 'Failed to save the name. Please try again.');
-    if (saved) toastr.info(describeCharName(name, getEffectiveScope()), 'Quick Reply Plus');
+    if (saved) toastr.info(describeCharName(name, getEffectiveScope()), 'QR Shift');
 }
 
 // =========================================================
@@ -1108,7 +1108,7 @@ async function syncRenamedQrSet(targetSet, oldName, newName) {
     if (toSave.length > 0) {
         toastr.info(
             `Updated Context Menu links in ${toSave.length} QR set(s) for "${newName}".`,
-            'Quick Reply Plus',
+            'QR Shift',
         );
     }
 }
@@ -1537,7 +1537,7 @@ function settingsHtml(s) {
     return `
     <div class="qrp-settings inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>Quick Reply Plus</b>
+            <b>QR Shift</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
