@@ -18,7 +18,7 @@ const DEFAULTS = {
     width: 460,              // [수치 조절] 기본 팝업 너비 (px)
     opacity: 100,            // 팝업 배경 불투명도 (%), 100 = 테마 색 그대로
     shadow: true,            // 팝업 테두리 그림자
-    dim: true,               // 팝업 뒤 화면 어둡게 + 흐리게
+    dim: false,               // 팝업 뒤 화면 어둡게 + 흐리게
     textAlign: 'center',     // 메뉴 글자 정렬: 'left' | 'center' | 'right'
     position: 'center',      // 팝업 위치: 'center' | 'qrbar' (QR 버튼 위) | 'topbar' (탑바 아래)
 
