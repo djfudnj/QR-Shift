@@ -24,6 +24,31 @@ body.qrp-on .ctx-blocker {
     -webkit-backdrop-filter: blur(calc(var(--SmartThemeBlurStrength) * 2));
 }
 
+/* 팝업 위치: QR 버튼 위 / 탑바 아래 */
+body.qrp-on .ctx-blocker[data-qrp-pos="qrbar"] {
+    align-items: flex-end;
+    padding-bottom: var(--qrp-edge);
+}
+
+body.qrp-on .ctx-blocker[data-qrp-pos="topbar"] {
+    align-items: flex-start;
+    padding-top: var(--qrp-edge);
+}
+
+body.qrp-on .ctx-blocker[data-qrp-pos] > .ctx-menu {
+    max-height: min(78dvh, 100%);
+}
+
+body.qrp-on.qrp-no-dim .ctx-blocker {
+    background-color: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+
+body.qrp-on.qrp-no-shadow .ctx-blocker > .ctx-menu {
+    box-shadow: none;
+}
+
 body.no-blur.qrp-on .ctx-blocker {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -32,10 +57,6 @@ body.no-blur.qrp-on .ctx-blocker {
 body.qrp-on .ctx-blocker > .ctx-menu {
     position: relative !important;
     inset: auto !important;
-    top: auto !important;
-    left: auto !important;
-    right: auto !important;
-    bottom: auto !important;
     transform: none !important;
     margin: 0 !important;
 
@@ -57,7 +78,7 @@ body.qrp-on .ctx-blocker > .ctx-menu {
     align-content: start;
 
     padding: 8px 14px 14px; /* [수치 조절] 팝업 안쪽 여백 (상 좌우 하) */
-    background-color: var(--SmartThemeBlurTintColor);
+    background-color: color-mix(in srgb, var(--SmartThemeBlurTintColor) var(--qrp-opacity, 100%), transparent);
     color: var(--SmartThemeBodyColor);
     border: 1px solid var(--SmartThemeBorderColor);
     border-radius: 10px;
@@ -86,15 +107,16 @@ body.qrp-on .ctx-blocker > .ctx-menu .ctx-item {
     margin: 0;
     padding: 4px 8px !important; /* [수치 조절] 버튼 안쪽 여백 (상하 좌우) */
     align-items: center;
-    justify-content: center;
+    justify-content: var(--qrp-justify, center);
     column-gap: 0.5em;
-    text-align: center;
+    text-align: var(--qrp-align, center);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
 body.qrp-on .ctx-blocker > .ctx-menu .ctx-item .qr--button-label {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -144,6 +166,12 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     cursor: pointer;
 }
 
+/* 대체 이름 적용 중인 send bar 버튼 */
+#qrp_send_btn.qrp-alter {
+    color: var(--SmartThemeQuoteColor, #4a90d9);
+    opacity: 1;
+}
+
 @media (pointer: coarse) {
     body.qrp-editor-fix #qr--modalEditor .drag-handle {
         touch-action: none;
@@ -151,17 +179,84 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 }
 
 /* =========================================================
-   2. 설정 패널
+   2. 토글 스위치 (설정 패널, 팝업 공용)
    ========================================================= */
-.qrp-settings {
-    --qrps-sp: var(--spacing, 0.25rem);
+.qrp-settings .qrp-switch,
+.qrp-name-popup .qrp-popup-switch {
+    position: relative;
+    flex: 0 0 auto;
+    width: 30px;
+    height: 16px;
+}
+
+.qrp-settings .qrp-switch input,
+.qrp-name-popup .qrp-popup-switch input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+    z-index: 1;
+}
+
+.qrp-settings .qrp-slider,
+.qrp-name-popup .qrp-popup-slider {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: 9999px;
+    background: var(--qrps-track-off);
+    transition: background-color 0.3s;
+}
+
+.qrp-settings .qrp-slider::after,
+.qrp-name-popup .qrp-popup-slider::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 9999px;
+    background: var(--qrps-thumb);
+    transform: translateY(-50%);
+    transition: transform 0.3s;
+}
+
+.qrp-settings .qrp-switch input:checked + .qrp-slider,
+.qrp-name-popup .qrp-popup-switch input:checked + .qrp-popup-slider {
+    background: var(--qrps-accent);
+}
+
+.qrp-settings .qrp-switch input:checked + .qrp-slider::after,
+.qrp-name-popup .qrp-popup-switch input:checked + .qrp-popup-slider::after {
+    transform: translate(14px, -50%);
+}
+
+.qrp-settings .qrp-switch input:focus-visible + .qrp-slider {
+    outline: 1px solid var(--qrps-accent);
+    outline-offset: 1px;
+}
+
+/* =========================================================
+   3. 설정 패널
+   ========================================================= */
+/* 설정 패널과 Char Placeholder 팝업이 함께 쓰는 값 */
+.qrp-settings,
+.qrp-name-popup {
     --qrps-line: var(--grey5050a, rgba(128, 128, 128, 0.5));
-    --qrps-divider: 1px dashed var(--qrps-line);
     --qrps-radius: var(--radius-lg, 0.5rem);
     --qrps-accent: var(--SmartThemeQuoteColor, #4a90d9);
     --qrps-track-off: var(--color-gray-300, #d1d5db);
     --qrps-thumb: var(--color-white, #fff);
     --qrps-strong: var(--font-weight-semibold, 600);
+}
+
+.qrp-settings {
+    --qrps-sp: var(--spacing, 0.25rem);
+    --qrps-divider: 1px dashed var(--qrps-line);
 }
 
 .qrp-settings .qrp-box {
@@ -213,6 +308,14 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     margin: 0;
 }
 
+.qrp-settings .qrp-desc-fold {
+    display: none;
+}
+
+.qrp-settings .qrp-desc-fold.qrp-open {
+    display: block;
+}
+
 .qrp-settings .qrp-hint {
     display: block;
     margin-top: 4px;
@@ -221,10 +324,6 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 
 .qrp-settings .qrp-sub-title {
     margin-bottom: calc(var(--qrps-sp) * 1.5);
-    font-weight: var(--qrps-strong);
-}
-
-.qrp-settings .qrp-opt-title {
     font-weight: var(--qrps-strong);
 }
 
@@ -293,67 +392,42 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 }
 
 .qrp-settings .qrp-opt-title {
+    font-weight: var(--qrps-strong);
     flex: 1 1 auto;
     min-width: 0;
 }
 
-.qrp-settings .qrp-switch {
-    position: relative;
+.qrp-settings .qrp-info-btn {
     flex: 0 0 auto;
-    width: 30px;
-    height: 16px;
-}
-
-.qrp-settings .qrp-switch input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
+    margin-left: -0.25rem;
+    padding: 0.2rem;
     cursor: pointer;
-    z-index: 1;
+    opacity: 0.55;
 }
 
-.qrp-settings .qrp-slider {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    border-radius: 9999px;
-    background: var(--qrps-track-off);
-    transition: background-color 0.3s;
+.qrp-settings .qrp-info-btn:hover,
+.qrp-settings .qrp-info-btn:focus-visible,
+.qrp-settings .qrp-info-btn.qrp-active {
+    opacity: 1;
+    outline: none;
 }
 
-.qrp-settings .qrp-slider::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 2px;
-    width: 12px;
-    height: 12px;
-    border-radius: 9999px;
-    background: var(--qrps-thumb);
-    transform: translateY(-50%);
-    transition: transform 0.3s;
+.qrp-settings .qrp-opt:has(.qrp-info-btn) .qrp-opt-title {
+    flex: 0 1 auto;
 }
 
-.qrp-settings .qrp-switch input:checked + .qrp-slider {
-    background: var(--qrps-accent);
-}
-
-.qrp-settings .qrp-switch input:checked + .qrp-slider::after {
-    transform: translate(14px, -50%);
-}
-
-.qrp-settings .qrp-switch input:focus-visible + .qrp-slider {
-    outline: 1px solid var(--qrps-accent);
-    outline-offset: 1px;
+.qrp-settings .qrp-opt:has(.qrp-info-btn) .qrp-switch {
+    margin-left: auto;
 }
 
 .qrp-settings .qrp-mode {
     display: flex;
     gap: calc(var(--qrps-sp) * 2);
     margin-bottom: calc(var(--qrps-sp) * 2);
+}
+
+.qrp-settings .qrp-mode.qrp-choice {
+    margin-bottom: 0;
 }
 
 .qrp-settings .qrp-mode.qrp-send-side {
@@ -430,14 +504,11 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 }
 
 /* =========================================================
-   3. Char Placeholder 팝업
+   4. Char Placeholder 팝업
    ========================================================= */
 .qrp-name-popup {
     text-align: left;
     font-size: calc(var(--mainFontSize, 16px) * 0.9);
-    --qrps-line: var(--grey5050a, rgba(128, 128, 128, 0.5));
-    --qrps-radius: var(--radius-lg, 0.5rem);
-    --qrps-accent: var(--SmartThemeQuoteColor, #4a90d9);
 }
 
 .qrp-name-popup .qrp-popup-title {
@@ -527,54 +598,6 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     outline: none;
 }
 
-.qrp-name-popup .qrp-popup-switch {
-    position: relative;
-    flex: 0 0 auto;
-    width: 30px;
-    height: 16px;
-}
-
-.qrp-name-popup .qrp-popup-switch input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    margin: 0;
-    opacity: 0;
-    cursor: pointer;
-    z-index: 1;
-}
-
-.qrp-name-popup .qrp-popup-slider {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    border-radius: 9999px;
-    background: var(--color-gray-300, #d1d5db);
-    transition: background-color 0.3s;
-}
-
-.qrp-name-popup .qrp-popup-slider::after {
-    content: '';
-    position: absolute;
-    top: 50%;
-    left: 2px;
-    width: 12px;
-    height: 12px;
-    border-radius: 9999px;
-    background: var(--color-white, #fff);
-    transform: translateY(-50%);
-    transition: transform 0.3s;
-}
-
-.qrp-name-popup .qrp-popup-switch input:checked + .qrp-popup-slider {
-    background: var(--qrps-accent);
-}
-
-.qrp-name-popup .qrp-popup-switch input:checked + .qrp-popup-slider::after {
-    transform: translate(14px, -50%);
-}
-
 .qrp-name-popup .qrp-popup-seg-title {
     display: flex;
     align-items: center;
@@ -635,6 +658,10 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     line-height: 1.4;
 }
 
+.qrp-name-popup .qrp-popup-seg-desc.qrp-open {
+    display: block;
+}
+
 .qrp-name-popup .qrp-popup-section + .qrp-popup-section {
     margin-top: 0.9rem;
     padding-top: 0.9rem;
@@ -643,10 +670,6 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 
 .qrp-name-popup .qrp-popup-add .qrp-popup-label {
     opacity: 0.5;
-}
-
-.qrp-name-popup .qrp-popup-seg-desc.qrp-open {
-    display: block;
 }
 
 .qrp-name-popup .qrp-popup-seg-desc > div + div {
@@ -668,9 +691,9 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 }
 
 .qrp-name-popup .qrp-popup-tab {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     min-width: 0;
-    padding: 0.55rem 0.5rem;
+    padding: 0.55rem 0.25rem;
     margin-bottom: -1px;
     text-align: center;
     font-size: 0.85em;
@@ -683,6 +706,8 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     background: transparent;
     cursor: pointer;
     transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+    overflow: hidden;
+    white-space: nowrap;
 }
 
 .qrp-name-popup .qrp-popup-tab:hover,
@@ -701,4 +726,74 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 
 .qrp-name-popup .qrp-popup-swap + .qrp-popup-swap {
     margin-top: 0.5rem;
+}
+
+/* 이름 목록: Original name 포함 4개 이상이면 스크롤 */
+.qrp-name-popup .qrp-popup-scroll {
+    --qrp-row: 2.8em;                 /* [수치 조절] 한 줄 높이 */
+    /* 3줄 + 4번째 줄 절반 (더 있다는 표시) */
+    max-height: calc(var(--qrp-row) * 3.5 + 1.5rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none; /* 스크롤은 유지, 스크롤바만 숨김 */
+}
+
+.qrp-name-popup .qrp-popup-scroll::-webkit-scrollbar {
+    display: none;
+}
+
+.qrp-name-popup .qrp-popup-scroll + .qrp-popup-list {
+    margin-top: 0.5rem;
+}
+
+.qrp-name-popup .qrp-popup-scroll .qrp-popup-item {
+    flex: 0 0 var(--qrp-row);
+    box-sizing: border-box;
+}
+
+/* Connection 탭 */
+.qrp-name-popup select.text_pole {
+    width: 100%;
+    margin: 0 0 0.6rem;
+}
+
+.qrp-name-popup .qrp-popup-row {
+    display: flex;
+    align-items: stretch;
+    gap: 0.4rem;
+    margin-bottom: 0.4rem;
+}
+
+.qrp-name-popup .qrp-popup-row .text_pole {
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+}
+
+.qrp-name-popup .qrp-popup-row .menu_button {
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    margin: 0;
+    white-space: nowrap;
+}
+
+.qrp-name-popup .qrp-popup-swap .qrp-popup-info {
+    flex: 0 0 auto;
+    margin-left: -0.35rem;
+    padding: 0.25rem;
+}
+
+.qrp-name-popup .qrp-popup-swap:has(.qrp-popup-info) .qrp-popup-label {
+    flex: 0 1 auto;
+    white-space: normal;
+}
+
+.qrp-name-popup .qrp-popup-swap:has(.qrp-popup-info) .qrp-popup-switch {
+    margin-left: auto;
+}
+
+.qrp-name-popup .qrp-popup-section.qrp-disabled {
+    opacity: 0.4;
+    pointer-events: none;
 }
