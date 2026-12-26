@@ -148,7 +148,7 @@ function applySettings() {
 }
 
 // =========================================================
-// 1. Popup Menu
+// 1. QR Popup Menu
 // =========================================================
 
 // 팝업 위치: 기준 요소를 열 때마다 재서 그 바로 위/아래에 붙임
@@ -489,7 +489,7 @@ function wrapCommands() {
 }
 
 // =========================================================
-// 3. Other Settings - 빈 QR 메뉴
+// 3. Other Settings - 빈 QR 메뉴 (1)
 // =========================================================
 
 function findQrByDom(el) {
@@ -585,7 +585,7 @@ function bindEmptyQrClick() {
 }
 
 // =========================================================
-// 3. Other Settings - send bar 버튼
+// 3. Other Settings - send bar 버튼 (2)
 // =========================================================
 
 function installMenuItem() {
@@ -644,7 +644,7 @@ function updateSendButtonColor() {
 }
 
 // =========================================================
-// 3. Other Settings - QR 에디터
+// 3. Other Settings - QR 에디터 (3)
 // =========================================================
 
 const TOUCH_MQ = window.matchMedia('(max-width: 1024px), (pointer: coarse)');
@@ -791,7 +791,7 @@ function bindQrExpandButtons() {
 }
 
 // =========================================================
-// 4. Char Placeholder - 저장
+// 4. Char Placeholder - 저장 (4)
 // =========================================================
 
 function currentCharacter() {
@@ -916,7 +916,7 @@ async function setCharName(v) {
 }
 
 // =========================================================
-// 4. Char Placeholder - 이름 치환
+// 4. Char Placeholder - char 이름 치환!!
 // =========================================================
 
 const EXTRA_PLACEHOLDERS = [
