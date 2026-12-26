@@ -1,5 +1,5 @@
 /**
- * QR Shift
+ * Quick Reply Plus
  * - 퀵리플라이 컨텍스트 메뉴(⋮)를 화면 중앙 모달 팝업으로 표시
  * - /gen, /genraw 실행 시 지정한 연결(프로파일 또는 프리셋+모델)로 자동 전환 및 복귀
  * - /gen, /genraw 실행 시 {{char}} 및 관련 플레이스홀더를 캐릭터/그룹별 지정 이름으로 대체
@@ -63,9 +63,9 @@ const getCtx = () => SillyTavern.getContext();
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const warn = (msg) => toastr.warning(msg, 'QR Shift');
+const warn = (msg) => toastr.warning(msg, 'Quick Reply Plus');
 
-const showError = (msg) => toastr.error(msg, 'QR Shift');
+const showError = (msg) => toastr.error(msg, 'Quick Reply Plus');
 
 // role="button" 요소를 Enter/Space로도 누를 수 있게 함. 자식에서 올라온 키 입력은 무시
 function onActivate($el, handler) {
@@ -89,7 +89,7 @@ function sanitizeModel(v) {
 }
 
 function sanitizeName(v) {
-    return String(v ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 100);
+    return String(v ?? '').replace(/[\u0000-\u001f\u007f<>|]/g, '').trim().slice(0, 100);
 }
 
 const cleanBookmarks = (list) => cleanList(list, sanitizeName);
@@ -345,7 +345,14 @@ async function applyPresetSet({ preset, source, model }) {
     }
 
     const m = sanitizeModel(model);
-    if (m && setModelValue(String($src.val() ?? ''), m)) await sleep(200);
+    if (!m) return null;
+    const curSource = String($src.val() ?? '');
+    const prevModel = findModelField(curSource)?.value ?? '';
+    if (setModelValue(curSource, m)) {
+        await sleep(200);
+        return { source: curSource, model: prevModel };
+    }
+    return null;
 }
 
 function capturePresetSet() {
@@ -359,6 +366,12 @@ function capturePresetSet() {
 }
 
 async function restorePresetSet(snap) {
+    if (snap.targetSource && snap.targetSource !== snap.source && snap.targetModel !== undefined) {
+        const el = findModelField(snap.targetSource);
+        if (el && (snap.targetModel || el.tagName !== 'SELECT')) {
+            if (setModelValue(snap.targetSource, snap.targetModel)) await sleep(100);
+        }
+    }
     if (snap.preset && switchSelect($('#settings_preset_openai'), snap.preset)) await sleep(500);
     const $src = $('#chat_completion_source');
     if (snap.source && $src.val() !== snap.source) {
@@ -395,7 +408,11 @@ async function doSwitch(s) {
                 return;
             }
             snapshot = capturePresetSet();
-            await applyPresetSet(s);
+            const targetSnap = await applyPresetSet(s);
+            if (targetSnap && targetSnap.source !== snapshot.source) {
+                snapshot.targetSource = targetSnap.source;
+                snapshot.targetModel = targetSnap.model;
+            }
         } else {
             const target = getProfiles().find(p => p.id === s.profileId);
             if (!target) {
@@ -413,7 +430,7 @@ async function doSwitch(s) {
         }
     } catch (e) {
         console.error('[qrp] Failed to switch the connection', e);
-        toastr.error('Failed to switch the connection. Please check your settings.', 'QR Shift');
+        toastr.error('Failed to switch the connection. Please check your settings.', 'Quick Reply Plus');
     }
 }
 
@@ -447,7 +464,7 @@ async function leaveRun() {
             }
         } catch (e) {
             console.error('[qrp] Failed to restore the connection', e);
-            toastr.error('Could not restore the original connection. Please check it manually.', 'QR Shift');
+            toastr.error('Could not restore the original connection. Please check it manually.', 'Quick Reply Plus');
         }
     })();
     restoring = done;
@@ -912,7 +929,7 @@ async function setCharName(v) {
     const name = sanitizeName(v);
     const saved = await trySaveStore({ ...readStore(), name },
         'Failed to save the {{char}} name', 'Failed to save the name. Please try again.');
-    if (saved) toastr.info(describeCharName(name, getEffectiveScope()), 'QR Shift');
+    if (saved) toastr.info(describeCharName(name, getEffectiveScope()), 'Quick Reply Plus');
 }
 
 // =========================================================
@@ -930,10 +947,44 @@ function enabledExtras() {
     return EXTRA_PLACEHOLDERS.filter(([key]) => s[key]).map(([, name]) => name);
 }
 
+let activeNameOverride = null;
+
+let macroProviderRegistered = false;
+
+function ensureMacroEnvProvider(ctx) {
+    if (macroProviderRegistered) return true;
+    const builder = ctx.macros?.envBuilder;
+    if (typeof builder?.registerProvider !== 'function') return false;
+    builder.registerProvider((env) => {
+        if (!activeNameOverride || !env?.names) return;
+        const { charName, swap, extras } = activeNameOverride;
+        const realUser = env.names.user;
+        const realChar = env.names.char;
+        const charValue = charName || realChar;
+        if (swap) {
+            env.names.char = realUser;
+            env.names.user = charValue;
+        } else if (charName) {
+            env.names.char = charValue;
+        }
+        if (charName) {
+            for (const name of extras) {
+                if (name in env.names) env.names[name] = charName;
+            }
+        }
+    }, 100); // env_provider_order.LATEST
+    macroProviderRegistered = true;
+    return true;
+}
+
 function applyNameMacros(charName, swap, extras = []) {
     if (!charName && !swap) return;
     const ctx = getCtx();
     if (ctx.powerUserSettings?.experimental_macro_engine) {
+        if (ensureMacroEnvProvider(ctx)) {
+            activeNameOverride = { charName, swap, extras };
+            return;
+        }
         if (!warnedEngine) {
             warnedEngine = true;
             warn('The {{char}} / {{user}} override does not support the experimental macro engine.');
@@ -965,6 +1016,7 @@ function applyNameMacros(charName, swap, extras = []) {
 }
 
 function restoreNameMacros() {
+    activeNameOverride = null;
     if (!appliedMacros.length) return;
     const names = appliedMacros;
     appliedMacros = [];
@@ -1093,12 +1145,22 @@ async function syncRenamedQrSet(targetSet, oldName, newName) {
         try {
             const headers = getCtx().getRequestHeaders?.();
             if (headers) {
-                const res = await fetch('/api/quick-replies/delete', {
+                // 새 파일이 서버에 정상 저장됐는지 먼저 확인한 뒤에만 옛 파일 삭제
+                const saveRes = await fetch('/api/quick-replies/save', {
                     method: 'POST',
                     headers,
-                    body: JSON.stringify({ name: oldName }),
+                    body: JSON.stringify(targetSet),
                 });
-                if (!res.ok) console.warn(`[qrp] Failed to remove old QR set file "${oldName}"`, res.status);
+                if (!saveRes.ok) {
+                    console.warn(`[qrp] Skipped removing old QR set file "${oldName}" because saving "${newName}" failed`, saveRes.status);
+                } else {
+                    const res = await fetch('/api/quick-replies/delete', {
+                        method: 'POST',
+                        headers,
+                        body: JSON.stringify({ name: oldName }),
+                    });
+                    if (!res.ok) console.warn(`[qrp] Failed to remove old QR set file "${oldName}"`, res.status);
+                }
             }
         } catch (e) {
             console.error(`[qrp] Failed to remove old QR set file "${oldName}"`, e);
@@ -1108,7 +1170,7 @@ async function syncRenamedQrSet(targetSet, oldName, newName) {
     if (toSave.length > 0) {
         toastr.info(
             `Updated Context Menu links in ${toSave.length} QR set(s) for "${newName}".`,
-            'QR Shift',
+            'Quick Reply Plus',
         );
     }
 }
@@ -1268,7 +1330,7 @@ function renderScopeTab($page, rerender) {
     const $desc = $('<div class="qrp-popup-seg-desc"></div>')
         .toggleClass('qrp-open', scopeInfoOpen)
         .append($('<div></div>').text('Turn on either, both or neither. With both off, nothing is replaced.'))
-        .append($('<div></div>').text('Entire prompt: applies to the card, lorebook, persona and chat history while /gen or /genraw runs. Not applied to Quick Reply text. Does not work with the experimental macro engine.'))
+        .append($('<div></div>').text('Entire prompt: applies to the card, lorebook, persona and chat history while /gen or /genraw runs. Not applied to Quick Reply text.'))
         .append($('<div></div>').text('QR text: affects the {{char}} / {{user}} placeholders in a Quick Reply that contains /gen, /genraw or /sendas, when you run it with its button. Not applied to commands typed in chat.'));
     const toggleInfo = () => {
         scopeInfoOpen = !scopeInfoOpen;
@@ -1537,7 +1599,7 @@ function settingsHtml(s) {
     return `
     <div class="qrp-settings inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>QR Shift</b>
+            <b>Quick Reply Plus</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
