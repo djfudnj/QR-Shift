@@ -554,13 +554,6 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     font-size: 1.15em;
 }
 
-.qrp-name-popup .qrp-popup-hint {
-    margin: 0 0 0.75rem;
-    text-align: center;
-    font-size: 0.85em;
-    opacity: 0.65;
-}
-
 .qrp-name-popup .qrp-popup-list {
     display: flex;
     flex-direction: column;
@@ -718,6 +711,10 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     font-size: 0.8em;
     line-height: 1.4;
     opacity: 0.6;
+}
+
+.qrp-name-popup .qrp-popup-note:first-child {
+    margin: 0 0 0.5rem;
 }
 
 .qrp-name-popup .qrp-popup-tabs {

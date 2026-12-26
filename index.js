@@ -1276,6 +1276,8 @@ function renderNameTab($page, rerender) {
     const { callGenericPopup, POPUP_TYPE } = getCtx();
     const { name: current, bookmarks } = readStore();
     const $names = $('<div class="qrp-popup-section"></div>').appendTo($page);
+    $names.append($('<div class="qrp-popup-note"></div>').text(
+        `Replaces the {{char}} placeholder with the name you choose. ${POPUP_HINTS[storeKind()]}`));
     const $list = $('<div class="qrp-popup-list qrp-popup-scroll"></div>').appendTo($names);
     const $addList = $('<div class="qrp-popup-list"></div>').appendTo($names);
     const pick = async (name) => { await setCharName(name); rerender(); };
@@ -1548,8 +1550,6 @@ async function openNamePopup() {
     let listScroll = 0;           // 다시 그려도 이름 목록의 스크롤 위치 유지
 
     $root.append($('<h3 class="qrp-popup-title"></h3>').text('Char Placeholder'));
-    $root.append($('<div class="qrp-popup-hint"></div>').text(
-        `Replaces the {{char}} placeholder with the name you choose. ${POPUP_HINTS[storeKind()]}`));
 
     const $tabs = $('<div class="qrp-popup-tabs"></div>').appendTo($root);
     const tabs = [['name', 'Name'], ['scope', 'Scope'], ['placeholders', 'Group']];
