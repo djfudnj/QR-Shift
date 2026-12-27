@@ -46,6 +46,7 @@ const DEFAULTS = {
     bookmarks: [],
     swapUser: false,
     scope: 'qr',             // 적용 범위: 'prompt' (카드·로어북 등) | 'qr' (QR 문구) | 'both' | 'none'
+    charStores: {},          // 캐릭터별(avatar 키) Char Placeholder 저장소
     applyGroup: false,
     applyGroupNotMuted: false,
     applyNotChar: false,
@@ -113,7 +114,9 @@ function getSettings() {
     migrateSettings(s);
 
     for (const [k, v] of Object.entries(DEFAULTS)) {
-        if (s[k] === undefined) s[k] = Array.isArray(v) ? [...v] : v;
+        if (s[k] === undefined) {
+            s[k] = Array.isArray(v) ? [...v] : (v && typeof v === 'object' ? { ...v } : v);
+        }
     }
     // 초기화 버튼이 되돌릴 값 (슬라이더 값과 별개)
     s.columnsSaved ??= s.columns;
@@ -841,11 +844,27 @@ function toggleScope(scope, part) {
     return prompt ? 'prompt' : qr ? 'qr' : 'none';
 }
 
+function getCharStores() {
+    const s = getSettings();
+    if (!s.charStores || typeof s.charStores !== 'object' || Array.isArray(s.charStores)) {
+        s.charStores = {};
+    }
+    return s.charStores;
+}
+
+function characterStoreKey(current) {
+    const c = current?.character;
+    if (!c) return null;
+    return String(c.avatar || c.name || current.id);
+}
+
 function readStore() {
     const current = currentCharacter(); // 그룹 채팅이면 null
     let raw;
     if (current) {
-        raw = current.character.data?.extensions?.[CHAR_FIELD];
+        const key = characterStoreKey(current);
+        const stores = getCharStores();
+        raw = Object.prototype.hasOwnProperty.call(stores, key) ? stores[key] : undefined;
     } else if (getCtx().groupId) {
         raw = getCtx().chatMetadata?.[CHAR_FIELD];
     } else {
@@ -861,7 +880,10 @@ async function writeStore(data) {
     const value = { name: sanitizeName(data.name), bookmarks: cleanBookmarks(data.bookmarks) };
     value.scope = cleanScope(data.scope);
     if (kind === 'character') {
-        await getCtx().writeExtensionField(currentCharacter().id, CHAR_FIELD, value);
+        const key = characterStoreKey(currentCharacter());
+        if (!key) throw new Error('No character key available');
+        getCharStores()[key] = value;
+        save();
     } else if (kind === 'group') {
         const ctx = getCtx();
         if (!ctx.chatMetadata) throw new Error('No chat metadata available');
@@ -913,23 +935,10 @@ async function removeBookmark(name) {
     await trySaveStore({ ...store, bookmarks: store.bookmarks.filter(n => n !== name) }, 'Failed to remove the alter name');
 }
 
-const SCOPE_TARGETS = {
-    prompt: 'the prompts of /gen and /genraw',
-    qr: '/gen, /genraw and /sendas Quick Reply text',
-    both: '/gen and /genraw prompts and Quick Reply text',
-};
-
-function describeCharName(name, scope) {
-    if (!name) return 'Command {{char}} name turned off.';
-    if (scope === 'none') return `"${name}" is selected, but both scopes are off, so it is not applied.`;
-    return `{{char}} will be "${name}" for ${SCOPE_TARGETS[scope]}.`;
-}
-
 async function setCharName(v) {
     const name = sanitizeName(v);
-    const saved = await trySaveStore({ ...readStore(), name },
+    return trySaveStore({ ...readStore(), name },
         'Failed to save the {{char}} name', 'Failed to save the name. Please try again.');
-    if (saved) toastr.info(describeCharName(name, getEffectiveScope()), 'QR Shift');
 }
 
 // =========================================================
@@ -1280,13 +1289,18 @@ function renderNameTab($page, rerender) {
         `Replaces the {{char}} placeholder with the name you choose. ${POPUP_HINTS[storeKind()]}`));
     const $list = $('<div class="qrp-popup-list qrp-popup-scroll"></div>').appendTo($names);
     const $addList = $('<div class="qrp-popup-list"></div>').appendTo($names);
-    const pick = async (name) => { await setCharName(name); rerender(); };
+    // 저장을 기다리지 않고 선택 표시부터 옮김. 저장에 실패하면 다시 그림
+    const pick = async (name, e) => {
+        $list.children().removeClass('qrp-active');
+        $(e.currentTarget).addClass('qrp-active');
+        if (!await setCharName(name)) rerender();
+    };
 
-    addNameItem($list, 'fa-solid fa-user', 'Original name', { active: !current, onClick: () => pick('') });
+    addNameItem($list, 'fa-solid fa-user', 'Original name', { active: !current, onClick: (e) => pick('', e) });
     for (const name of bookmarks) {
         addNameItem($list, '', name, {
             active: name === current,
-            onClick: () => pick(name),
+            onClick: (e) => pick(name, e),
             onDelete: async () => { await removeBookmark(name); rerender(); },
         });
     }
