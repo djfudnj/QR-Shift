@@ -1810,7 +1810,7 @@ const TAB_ICONS = {
 const PANEL_TABS = [
     { key: 'popup', icon: TAB_ICONS.popup, tab: 'CTX Menu', title: 'Popup Context Menu', desc: 'Shows the Quick Reply Context Menu (⋮) as a centered popup', toggleId: 'qrp_enabled', enabledKey: 'enabled' },
     { key: 'conn', icon: TAB_ICONS.conn, tab: 'Connection', title: 'Command Connection', desc: 'Temporarily switches connection while /gen or /genraw runs', toggleId: 'qrp_profile_enabled', enabledKey: 'profileEnabled' },
-    { key: 'hidden', icon: TAB_ICONS.hidden, tab: 'History', title: 'Hidden Slash History', desc: 'Injects matching hidden slash-made messages during /gen and /genraw', toggleId: 'qrp_hidden_enabled', enabledKey: 'hiddenHistoryEnabled' },
+    { key: 'hidden', icon: TAB_ICONS.hidden, tab: 'History', title: 'Hidden Slash History', desc: "Includes hidden (eye-closed) past command messages in the context during /gen and /genraw when their name exactly matches the QR's /sendas name", toggleId: 'qrp_hidden_enabled', enabledKey: 'hiddenHistoryEnabled' },
     { key: 'other', icon: TAB_ICONS.other, tab: 'Other', title: 'Other Settings', desc: 'Empty QR buttons, send bar shortcut and editor fixes' },
 ];
 
