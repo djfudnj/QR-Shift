@@ -1,5 +1,5 @@
 /**
- * QR Shift
+ * QR Kit
  * - 퀵리플라이 컨텍스트 메뉴(⋮)를 화면 중앙 모달 팝업으로 표시
  * - /gen, /genraw 실행 시 지정한 연결(프로파일 또는 프리셋+모델)로 자동 전환 및 복귀
  * - /gen, /genraw 실행 시 {{char}} 및 관련 플레이스홀더를 캐릭터/그룹별 지정 이름으로 대체
@@ -33,6 +33,13 @@ const DEFAULTS = {
     savedModels: [],
     connTab: true,           // Char Placeholder 팝업에 Connection 탭 표시
 
+    // Hidden Slash History
+    hiddenHistoryEnabled: false,  // 숨겨진 커맨드 메시지 컨텍스트 삽입
+    hiddenHistoryPos: 'original', // 삽입 위치: 'original' | 'depth'
+    hiddenHistoryDepth: 1,        // Depth 위치일 때 @D 값 (0 이상)
+    hiddenHistoryRole: 'system',  // Depth 위치일 때 Role: 'system' | 'user' | 'assistant'
+    hiddenHistoryMax: 0,          // 최대 삽입 개수 (0 = 무제한)
+
     // Other Settings
     emptyQrOpensMenu: false, // 빈 QR 클릭 시 메뉴 바로 열기
     sendButton: false,       // 메시지 입력창에 Char Placeholder 버튼 표시
@@ -64,9 +71,9 @@ const getCtx = () => SillyTavern.getContext();
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-const warn = (msg) => toastr.warning(msg, 'QR Shift');
+const warn = (msg) => toastr.warning(msg, 'QR Kit');
 
-const showError = (msg) => toastr.error(msg, 'QR Shift');
+const showError = (msg) => toastr.error(msg, 'QR Kit');
 
 // role="button" 요소를 Enter/Space로도 누를 수 있게 함. 자식에서 올라온 키 입력은 무시
 function onActivate($el, handler) {
@@ -433,7 +440,7 @@ async function doSwitch(s) {
         }
     } catch (e) {
         console.error('[qrp] Failed to switch the connection', e);
-        toastr.error('Failed to switch the connection. Please check your settings.', 'QR Shift');
+        toastr.error('Failed to switch the connection. Please check your settings.', 'QR Kit');
     }
 }
 
@@ -467,11 +474,125 @@ async function leaveRun() {
             }
         } catch (e) {
             console.error('[qrp] Failed to restore the connection', e);
-            toastr.error('Could not restore the original connection. Please check it manually.', 'QR Shift');
+            toastr.error('Could not restore the original connection. Please check it manually.', 'QR Kit');
         }
     })();
     restoring = done;
     await done;
+}
+
+// =========================================================
+// 2-b. Hidden Slash History (숨겨진 커맨드 메시지 컨텍스트 삽입)
+// =========================================================
+
+const SLASH_MODEL = 'slash command';
+const HIDDEN_HISTORY_PROMPT_KEY = 'qr_popup_menu_hidden_history';
+const PUSH_CMD_RE = /(?:^|[\s|;])\/(?:sendas|sys|comment)\b((?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^|])*)/gi;
+const NAME_ARG_RE = /(?:^|\s)name\s*=\s*(?:"((?:\\.|[^"\\])*)"|'((?:\\.|[^'\\])*)'|([^\s|]+))/i;
+
+const isComment = (msg) => !!msg?.extra && (!!msg.extra.isSmallSys || msg.extra.type === 'comment');
+
+const isSlashMade = (msg) => !!msg && !msg.is_user && !!msg.extra
+    && (msg.extra.model === SLASH_MODEL || isComment(msg));
+
+const qrTargetNameStack = [];
+
+function currentQrTargetName() {
+    return qrTargetNameStack.length ? qrTargetNameStack[qrTargetNameStack.length - 1] : '';
+}
+
+function extractQrTargetName(message) {
+    if (typeof message !== 'string' || !message) return '';
+    let raw = '';
+    for (const m of message.matchAll(PUSH_CMD_RE)) {
+        const argMatch = NAME_ARG_RE.exec(m[1] ?? '');
+        if (!argMatch) continue;
+        if (argMatch[1] !== undefined) raw = argMatch[1].replace(/\\(["\\])/g, '$1');
+        else if (argMatch[2] !== undefined) raw = argMatch[2].replace(/\\(['\\])/g, '$1');
+        else if (argMatch[3] !== undefined) raw = argMatch[3];
+    }
+    if (!raw) return '';
+    const ctx = getCtx();
+    const resolved = typeof ctx.substituteParams === 'function' ? ctx.substituteParams(raw) : raw;
+    return String(resolved ?? '').trim();
+}
+
+function collectHiddenSlashMessages(targetName, maxCount) {
+    if (!targetName) return [];
+    const chat = getCtx().chat;
+    if (!Array.isArray(chat) || !chat.length) return [];
+    const matched = [];
+    for (const msg of chat) {
+        if (!msg?.is_system) continue;
+        if (!isSlashMade(msg)) continue;
+        if (msg.name !== targetName) continue;
+        if (!String(msg.mes ?? '').trim()) continue;
+        matched.push(msg);
+    }
+    const limit = Math.max(0, Math.floor(Number(maxCount) || 0));
+    return limit > 0 && matched.length > limit ? matched.slice(-limit) : matched;
+}
+
+function formatHiddenMessages(messages) {
+    const body = messages.map(m => String(m.mes ?? '').trim()).filter(Boolean).join('\n---\n');
+    return body ? `\n---\n${body}\n---\n` : '';
+}
+
+function resolvePromptRole(role) {
+    const roles = getCtx().extension_prompt_roles;
+    if (role === 'user') return roles?.USER ?? 1;
+    if (role === 'assistant') return roles?.ASSISTANT ?? 2;
+    return roles?.SYSTEM ?? 0;
+}
+
+function prepareHiddenHistory(cmdName, args) {
+    const s = getSettings();
+    if (!s.hiddenHistoryEnabled) return { args, cleanup: null };
+    const targetName = currentQrTargetName();
+    if (!targetName) return { args, cleanup: null };
+
+    const messages = collectHiddenSlashMessages(targetName, s.hiddenHistoryMax);
+    if (!messages.length) return { args, cleanup: null };
+
+    const position = s.hiddenHistoryPos === 'depth' ? 'depth' : 'original';
+    const depth = Math.max(0, Math.floor(Number(s.hiddenHistoryDepth) || 0));
+
+    if (cmdName === 'genraw') {
+        const formatted = formatHiddenMessages(messages);
+        if (!formatted) return { args, cleanup: null };
+        const nextArgs = [...args];
+        const rawPrompt = String(nextArgs[1] ?? '');
+        if (position === 'depth' && depth === 0) {
+            nextArgs[1] = rawPrompt ? `${rawPrompt}\n${formatted}` : formatted;
+        } else {
+            nextArgs[1] = rawPrompt ? `${formatted}\n${rawPrompt}` : formatted;
+        }
+        return { args: nextArgs, cleanup: null };
+    }
+
+    // cmdName === 'gen'
+    if (position === 'original') {
+        for (const msg of messages) msg.is_system = false;
+        return {
+            args,
+            cleanup: () => {
+                for (const msg of messages) msg.is_system = true;
+            },
+        };
+    }
+
+    const formatted = formatHiddenMessages(messages);
+    if (!formatted) return { args, cleanup: null };
+    const ctx = getCtx();
+    const inChat = ctx.extension_prompt_types?.IN_CHAT ?? 1;
+    const role = resolvePromptRole(s.hiddenHistoryRole);
+    ctx.setExtensionPrompt?.(HIDDEN_HISTORY_PROMPT_KEY, formatted, inChat, depth, false, role);
+    return {
+        args,
+        cleanup: () => {
+            ctx.setExtensionPrompt?.(HIDDEN_HISTORY_PROMPT_KEY, '', inChat, 0, false, 0);
+        },
+    };
 }
 
 let autoExecDepth = 0;
@@ -485,18 +606,28 @@ function wrapCommand(name) {
     cmd.callback = async function (...args) {
         const s = getSettings();
         const useConn = !!s.profileEnabled && hasOverride(s) && (!s.connAutoExecOnly || autoExecDepth > 0);
-        const { name, scope } = readStore();
+        const { name: storedName, scope } = readStore();
         const promptScope = hasScope(scope, 'prompt');
-        const charName = promptScope ? name : '';
+        const charName = promptScope ? storedName : '';
         const swap = promptScope && !!s.swapUser;
         const extras = promptScope && charName ? enabledExtras() : [];
-        if (!useConn && !charName && !swap) return orig.apply(this, args);
+        const useRun = useConn || !!charName || swap;
+        const useHidden = !!s.hiddenHistoryEnabled && !!currentQrTargetName();
+        if (!useRun && !useHidden) return orig.apply(this, args);
 
+        let hiddenCleanup = null;
         try {
-            await enterRun(s, useConn, charName, swap, extras);
-            return await orig.apply(this, args);
+            if (useRun) await enterRun(s, useConn, charName, swap, extras);
+            let callArgs = args;
+            if (useHidden) {
+                const prep = prepareHiddenHistory(name, args);
+                callArgs = prep.args;
+                hiddenCleanup = prep.cleanup;
+            }
+            return await orig.apply(this, callArgs);
         } finally {
-            await leaveRun();
+            try { hiddenCleanup?.(); } catch (e) { console.error('[qrp] Failed to restore hidden history', e); }
+            if (useRun) await leaveRun();
         }
     };
     cmd.__qrpWrapped = true;
@@ -1088,16 +1219,31 @@ function patchQuickReply() {
             proto.executeWithOptions = async function (qr, options = {}) {
                 const isAuto = !!options?.isAutoExecute;
                 if (isAuto) autoExecDepth++;
+                let pushedTarget = false;
                 try {
+                    const message = options?.message ?? qr?.message;
+                    let finalMessage = message;
                     try {
-                        const message = options?.message ?? qr?.message;
                         const out = transformQrMessage(message);
-                        if (out !== null) options = { ...options, message: out };
+                        if (out !== null) {
+                            options = { ...options, message: out };
+                            finalMessage = out;
+                        }
                     } catch (e) {
                         console.error('[qrp] Failed to transform the QR message', e);
                     }
+                    try {
+                        const targetName = extractQrTargetName(finalMessage);
+                        if (targetName) {
+                            qrTargetNameStack.push(targetName);
+                            pushedTarget = true;
+                        }
+                    } catch (e) {
+                        console.error('[qrp] Failed to extract QR target name', e);
+                    }
                     return await orig.call(this, qr, options);
                 } finally {
+                    if (pushedTarget) qrTargetNameStack.pop();
                     if (isAuto) autoExecDepth--;
                 }
             };
@@ -1179,7 +1325,7 @@ async function syncRenamedQrSet(targetSet, oldName, newName) {
     if (toSave.length > 0) {
         toastr.info(
             `Updated Context Menu links in ${toSave.length} QR set(s) for "${newName}".`,
-            'QR Shift',
+            'QR Kit',
         );
     }
 }
@@ -1627,147 +1773,263 @@ const draftButtons = (id) => `
         <button type="button" class="qrp-icon-btn" id="${id}_reset" title="Reset to the saved value" aria-label="Reset to the saved value" disabled><i class="fa-solid fa-rotate-left"></i></button>
     </span>`;
 
+const tablerIcon = (paths) =>
+    `<svg class="qrp-ti" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+
+const TAB_ICONS = {
+    popup: tablerIcon([
+        'M4 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z',
+        'M14 4m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z',
+        'M4 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z',
+        'M14 14m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z',
+    ]),
+    conn: tablerIcon([
+        'M9.785 6l8.215 8.215l-2.054 2.054a5.81 5.81 0 1 1 -8.215 -8.215l2.054 -2.054z',
+        'M4 20l3.5 -3.5',
+        'M15 4l-3.5 3.5',
+        'M20 9l-3.5 3.5',
+    ]),
+    hidden: tablerIcon([
+        'M10.585 10.587a2 2 0 0 0 2.829 2.828',
+        'M16.681 16.673a8.717 8.717 0 0 1 -4.681 1.327c-3.6 0 -6.6 -2 -9 -6c1.272 -2.12 2.712 -3.678 4.32 -4.674m2.86 -1.146a9.055 9.055 0 0 1 1.82 -.18c3.6 0 6.6 2 9 6c-.666 1.11 -1.379 2.067 -2.138 2.87',
+        'M3 3l18 18',
+    ]),
+    other: tablerIcon([
+        'M14 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+        'M4 6l8 0',
+        'M16 6l4 0',
+        'M8 12m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+        'M4 12l2 0',
+        'M10 12l10 0',
+        'M17 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0',
+        'M4 18l11 0',
+        'M19 18l1 0',
+    ]),
+};
+
+const PANEL_TABS = [
+    { key: 'popup', icon: TAB_ICONS.popup, tab: 'CTX Menu', title: 'Popup Context Menu', desc: 'Shows the Quick Reply Context Menu (⋮) as a centered popup', toggleId: 'qrp_enabled', enabledKey: 'enabled' },
+    { key: 'conn', icon: TAB_ICONS.conn, tab: 'Connection', title: 'Command Connection', desc: 'Temporarily switches connection while /gen or /genraw runs', toggleId: 'qrp_profile_enabled', enabledKey: 'profileEnabled' },
+    { key: 'hidden', icon: TAB_ICONS.hidden, tab: 'History', title: 'Hidden Slash History', desc: 'Injects matching hidden slash-made messages during /gen and /genraw', toggleId: 'qrp_hidden_enabled', enabledKey: 'hiddenHistoryEnabled' },
+    { key: 'other', icon: TAB_ICONS.other, tab: 'Other', title: 'Other Settings', desc: 'Empty QR buttons, send bar shortcut and editor fixes' },
+];
+
 function settingsHtml(s) {
+    const defaultActive = PANEL_TABS[0].key;
+    const tabButtons = PANEL_TABS.map(m => {
+        const on = m.enabledKey ? !!s[m.enabledKey] : true;
+        const isActive = m.key === defaultActive;
+        return `
+        <button type="button" role="tab" class="qrp-tab${isActive ? ' qrp-tab-active' : ''}${on ? '' : ' qrp-tab-off'}"
+                data-qrp-tab="${m.key}" aria-selected="${isActive}">
+            <span class="qrp-tab-icon">${m.icon}</span><span class="qrp-tab-label">${m.tab}</span>
+        </button>`;
+    }).join('');
+
+    const cardHead = (m) => {
+        const on = m.enabledKey ? !!s[m.enabledKey] : true;
+        const toggle = m.toggleId
+            ? `<label class="qrp-switch" title="On / Off">
+                    <input type="checkbox" id="${m.toggleId}" ${on ? 'checked' : ''}>
+                    <span class="qrp-slider"></span>
+               </label>`
+            : '';
+        return `
+        <div class="qrp-mod-head">
+            <div class="qrp-mod-text">
+                <div class="qrp-head">${m.title}</div>
+                <small class="qrp-desc">${m.desc}</small>
+            </div>
+            ${toggle}
+        </div>`;
+    };
+
+    const cardOpen = (key) => {
+        const m = PANEL_TABS.find(t => t.key === key);
+        const on = m.enabledKey ? !!s[m.enabledKey] : true;
+        const isActive = key === defaultActive;
+        return `<div class="qrp-mod${isActive ? ' qrp-mod-active' : ''}${on ? '' : ' qrp-off'}" data-qrp-card="${key}" role="tabpanel">${cardHead(m)}`;
+    };
+
     return `
     <div class="qrp-settings inline-drawer">
         <div class="inline-drawer-toggle inline-drawer-header">
-            <b>QR Shift</b>
+            <b>QR Kit</b>
             <div class="inline-drawer-icon fa-solid fa-circle-chevron-down down"></div>
         </div>
         <div class="inline-drawer-content">
+            <div class="qrp-mods" id="qrp_mods">
+                <div class="qrp-tabs" role="tablist">${tabButtons}</div>
 
-            <fieldset class="qrp-box">
-                <legend class="qrp-fold-toggle" tabindex="0" role="button" aria-expanded="true"><i class="fa-solid fa-table-cells-large"></i>Popup Menu<i class="fa-solid fa-chevron-right qrp-chevron"></i></legend>
-                <div class="qrp-item">
-                    ${switchHtml('qrp_enabled', 'Use popup mode', s.enabled)}
-                    <small class="qrp-desc">Shows the Quick Reply context menu (the one opened with the ⋮ button) as a centered popup instead of a small dropdown.</small>
-                </div>
-                <div class="qrp-item" id="qrp_cols_item">
-                    <div class="qrp-head-row">
-                        <span class="qrp-opt-title">Columns <b id="qrp_cols_val">${s.columns}</b> ${dirtyHtml('qrp_cols')}</span>
-                        ${draftButtons('qrp_cols')}
+                ${cardOpen('popup')}
+                    <div class="qrp-mod-body"${s.enabled ? '' : ' inert'}>
+                        <fieldset class="qrp-box">
+                            <div class="qrp-item" id="qrp_cols_item">
+                                <div class="qrp-head-row">
+                                    <span class="qrp-opt-title">Columns <b id="qrp_cols_val">${s.columns}</b> ${dirtyHtml('qrp_cols')}</span>
+                                    ${draftButtons('qrp_cols')}
+                                </div>
+                                <input type="range" id="qrp_cols" class="qrp-range" min="1" max="4" step="1" value="${s.columns}">
+                            </div>
+                            <div class="qrp-item" id="qrp_width_item">
+                                <div class="qrp-head-row">
+                                    <span class="qrp-opt-title">Popup width <b id="qrp_width_val">${s.width}</b>px ${dirtyHtml('qrp_width')}</span>
+                                    ${draftButtons('qrp_width')}
+                                </div>
+                                <input type="range" id="qrp_width" class="qrp-range" min="240" max="720" step="10" value="${s.width}">
+                                <small class="qrp-hint">On narrow screens the popup never exceeds 92% of the screen width, so a larger value has no effect on phones.</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_opacity_item">
+                                <div class="qrp-head-row">
+                                    <span class="qrp-opt-title">Popup opacity <b id="qrp_opacity_val">${s.opacity}</b>% ${dirtyHtml('qrp_opacity')}</span>
+                                    ${draftButtons('qrp_opacity')}
+                                </div>
+                                <input type="range" id="qrp_opacity" class="qrp-range" min="0" max="100" step="5" value="${s.opacity}">
+                                <small class="qrp-hint">Changes only the popup background. Text and buttons stay as they are.</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_shadow_item">
+                                ${switchHtml('qrp_shadow', 'Popup shadow', s.shadow)}
+                                <small class="qrp-desc">Shadow around the edge of the popup.</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_dim_item">
+                                ${switchHtml('qrp_dim', 'Dim the screen behind the popup', s.dim)}
+                                <small class="qrp-desc">Darkens and blurs the chat behind the popup.</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_align_item">
+                                <div class="qrp-sub-title">Text alignment</div>
+                                <div class="qrp-mode qrp-choice">
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_align" value="left"><span>Left</span></label>
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_align" value="center"><span>Center</span></label>
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_align" value="right"><span>Right</span></label>
+                                </div>
+                            </div>
+                            <div class="qrp-item" id="qrp_pos_item">
+                                <div class="qrp-sub-title">Popup position</div>
+                                <div class="qrp-mode qrp-choice">
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_pos" value="center"><span>Center</span></label>
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_pos" value="qrbar"><span>Above QR bar</span></label>
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_pos" value="topbar"><span>Below top bar</span></label>
+                                </div>
+                            </div>
+                        </fieldset>
                     </div>
-                    <input type="range" id="qrp_cols" class="qrp-range" min="1" max="4" step="1" value="${s.columns}">
                 </div>
-                <div class="qrp-item" id="qrp_width_item">
-                    <div class="qrp-head-row">
-                        <span class="qrp-opt-title">Popup width <b id="qrp_width_val">${s.width}</b>px ${dirtyHtml('qrp_width')}</span>
-                        ${draftButtons('qrp_width')}
-                    </div>
-                    <input type="range" id="qrp_width" class="qrp-range" min="240" max="720" step="10" value="${s.width}">
-                    <small class="qrp-hint">On narrow screens the popup never exceeds 92% of the screen width, so a larger value has no effect on phones.</small>
-                </div>
-                <div class="qrp-item" id="qrp_opacity_item">
-                    <div class="qrp-head-row">
-                        <span class="qrp-opt-title">Popup opacity <b id="qrp_opacity_val">${s.opacity}</b>% ${dirtyHtml('qrp_opacity')}</span>
-                        ${draftButtons('qrp_opacity')}
-                    </div>
-                    <input type="range" id="qrp_opacity" class="qrp-range" min="0" max="100" step="5" value="${s.opacity}">
-                    <small class="qrp-hint">Changes only the popup background. Text and buttons stay as they are.</small>
-                </div>
-                <div class="qrp-item" id="qrp_shadow_item">
-                    ${switchHtml('qrp_shadow', 'Popup shadow', s.shadow)}
-                    <small class="qrp-desc">Shadow around the edge of the popup.</small>
-                </div>
-                <div class="qrp-item" id="qrp_dim_item">
-                    ${switchHtml('qrp_dim', 'Dim the screen behind the popup', s.dim)}
-                    <small class="qrp-desc">Darkens and blurs the chat behind the popup.</small>
-                </div>
-                <div class="qrp-item" id="qrp_align_item">
-                    <div class="qrp-sub-title">Text alignment</div>
-                    <div class="qrp-mode qrp-choice">
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_align" value="left"><span>Left</span></label>
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_align" value="center"><span>Center</span></label>
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_align" value="right"><span>Right</span></label>
-                    </div>
-                </div>
-                <div class="qrp-item" id="qrp_pos_item">
-                    <div class="qrp-sub-title">Popup position</div>
-                    <div class="qrp-mode qrp-choice">
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_pos" value="center"><span>Center</span></label>
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_pos" value="qrbar"><span>Above QR bar</span></label>
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_pos" value="topbar"><span>Below top bar</span></label>
-                    </div>
-                </div>
-                <small class="qrp-fold-hint">Click to expand: popup mode, columns, size, look and position.</small>
-            </fieldset>
 
-            <fieldset class="qrp-box">
-                <legend class="qrp-fold-toggle" tabindex="0" role="button" aria-expanded="true"><i class="fa-solid fa-plug"></i>Command Connection<i class="fa-solid fa-chevron-right qrp-chevron"></i></legend>
-                <div class="qrp-item">
-                    ${switchHtml('qrp_profile_enabled', 'Switch connection for commands', s.profileEnabled)}
-                    <small class="qrp-desc">Temporarily switches to the connection below only while /gen or /genraw runs, then switches back.</small>
-                </div>
-                <div class="qrp-item" id="qrp_conn_auto_item">
-                    ${switchHtml('qrp_conn_auto_only', 'Auto-Execute QRs only', s.connAutoExecOnly)}
-                    <small class="qrp-desc">Only switches the connection when /gen or /genraw is triggered by an Auto-Execute Quick Reply (startup, user/AI message, chat change, new chat, group member draft, before generation, etc.). Manual QR clicks and typed commands keep the current connection.</small>
-                </div>
-                <div class="qrp-item" id="qrp_conn_mode_item">
-                    <div class="qrp-mode">
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_conn_mode" value="profile"><span>Connection Profile</span></label>
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_conn_mode" value="preset"><span>Preset + Model</span></label>
+                ${cardOpen('conn')}
+                    <div class="qrp-mod-body qrp-mod-body-keep">
+                        <fieldset class="qrp-box">
+                            <div class="qrp-item" id="qrp_conn_auto_item">
+                                ${switchHtml('qrp_conn_auto_only', 'Auto-Execute QRs only', s.connAutoExecOnly)}
+                                <small class="qrp-desc">Only switches the connection when /gen or /genraw is triggered by an Auto-Execute Quick Reply (startup, user/AI message, chat change, new chat, group member draft, before generation, etc.). Manual QR clicks and typed commands keep the current connection.</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_conn_mode_item">
+                                <div class="qrp-mode">
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_conn_mode" value="profile"><span>Connection Profile</span></label>
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_conn_mode" value="preset"><span>Preset + Model</span></label>
+                                </div>
+                                <small class="qrp-desc">Only the selected mode is applied. Settings in the other mode are kept but ignored.</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_conn_profile_item">
+                                <div class="qrp-sub-title">Connection Profile</div>
+                                <select id="qrp_profile_id" class="text_pole"></select>
+                                <small id="qrp_profile_hint" class="qrp-hint"></small>
+                            </div>
+                            <div class="qrp-item" id="qrp_conn_preset_item">
+                                <div class="qrp-sub-title">Preset + Model</div>
+                                <select id="qrp_preset" class="text_pole"></select>
+                                <select id="qrp_source" class="text_pole"></select>
+                                <div class="qrp-model-row">
+                                    <select id="qrp_model_select" class="text_pole"></select>
+                                    <button type="button" class="qrp-icon-btn qrp-model-del" id="qrp_model_del"
+                                            title="Remove selected model from the list" aria-label="Remove selected model from the list" disabled>
+                                        <i class="fa-solid fa-trash-can"></i>
+                                    </button>
+                                </div>
+                                <div class="qrp-model-row">
+                                    <input id="qrp_model_input" class="text_pole" type="text" autocomplete="off"
+                                           placeholder="Enter a model ID (e.g. gemini-2.5-flash)" value="">
+                                    <button type="button" class="qrp-model-add" id="qrp_model_add" disabled>Add model</button>
+                                </div>
+                                <small class="qrp-hint">Chat Completion only. Applied in this order: preset, source, model. Leave Preset on "(No change)" to switch only the source/model without losing unsaved edits in your current preset.</small>
+                            </div>
+                            <div class="qrp-item">
+                                ${switchHtml('qrp_conn_tab', 'Show Connection tab in Char Placeholder', s.connTab)}
+                                <small class="qrp-desc">Adds a tab after Group in the Char Placeholder popup to manage these connection settings.</small>
+                            </div>
+                        </fieldset>
                     </div>
-                    <small class="qrp-desc">Only the selected mode is applied. Settings in the other mode are kept but ignored.</small>
                 </div>
-                <div class="qrp-item" id="qrp_conn_profile_item">
-                    <div class="qrp-sub-title">Connection Profile</div>
-                    <select id="qrp_profile_id" class="text_pole"></select>
-                    <small id="qrp_profile_hint" class="qrp-hint"></small>
-                </div>
-                <div class="qrp-item" id="qrp_conn_preset_item">
-                    <div class="qrp-sub-title">Preset + Model</div>
-                    <select id="qrp_preset" class="text_pole"></select>
-                    <select id="qrp_source" class="text_pole"></select>
-                    <div class="qrp-model-row">
-                        <select id="qrp_model_select" class="text_pole"></select>
-                        <button type="button" class="qrp-icon-btn qrp-model-del" id="qrp_model_del"
-                                title="Remove selected model from the list" aria-label="Remove selected model from the list" disabled>
-                            <i class="fa-solid fa-trash-can"></i>
-                        </button>
-                    </div>
-                    <div class="qrp-model-row">
-                        <input id="qrp_model_input" class="text_pole" type="text" autocomplete="off"
-                               placeholder="Enter a model ID (e.g. gemini-2.5-flash)" value="">
-                        <button type="button" class="qrp-model-add" id="qrp_model_add" disabled>Add model</button>
-                    </div>
-                    <small class="qrp-hint">Chat Completion only. Applied in this order: preset, source, model. Leave Preset on "(No change)" to switch only the source/model without losing unsaved edits in your current preset.</small>
-                </div>
-                <div class="qrp-item">
-                    ${switchHtml('qrp_conn_tab', 'Show Connection tab in Char Placeholder', s.connTab)}
-                    <small class="qrp-desc">Adds a tab after Group in the Char Placeholder popup to manage these connection settings.</small>
-                </div>
-                <small class="qrp-fold-hint">Click to expand: the connection used by /gen and /genraw.</small>
-            </fieldset>
 
-            <fieldset class="qrp-box">
-                <legend class="qrp-fold-toggle" tabindex="0" role="button" aria-expanded="true"><i class="fa-solid fa-sliders"></i>Other Settings<i class="fa-solid fa-chevron-right qrp-chevron"></i></legend>
-                <div class="qrp-item">
-                    ${switchHtml('qrp_empty_menu', 'Hide ⋮ button on empty QRs', s.emptyQrOpensMenu, true)}
-                    <small class="qrp-desc qrp-desc-fold">For an empty Quick Reply (no message) with a Context Menu, hides its ⋮ button and opens the menu when you click the QR button itself. Works with or without popup mode.</small>
-                </div>
-                <div class="qrp-item">
-                    ${switchHtml('qrp_send_btn_opt', 'Show Char Placeholder button in the send bar', s.sendButton, true)}
-                    <small class="qrp-desc qrp-desc-fold">Adds a button to the message input bar that opens the Char Placeholder popup, so you don't have to go through the wand (Extensions) menu.</small>
-                    <div class="qrp-mode qrp-send-side">
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_send_side" value="left"><span>Left</span></label>
-                        <label class="qrp-mode-opt"><input type="radio" name="qrp_send_side" value="right"><span>Right</span></label>
+                ${cardOpen('hidden')}
+                    <div class="qrp-mod-body"${s.hiddenHistoryEnabled ? '' : ' inert'}>
+                        <fieldset class="qrp-box">
+                            <div class="qrp-item" id="qrp_hidden_pos_item">
+                                <div class="qrp-sub-title">Insertion position</div>
+                                <div class="qrp-mode qrp-choice">
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_hidden_pos" value="original"><span>Original position</span></label>
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_hidden_pos" value="depth"><span>In-chat @Depth</span></label>
+                                </div>
+                                <small class="qrp-hint">Original position temporarily unhides matching messages in chat during /gen. For /genraw, messages are prepended to the prompt (or appended when Depth is 0).</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_hidden_depth_item">
+                                <div class="qrp-sub-title">Depth &amp; Role</div>
+                                <div class="qrp-field-row">
+                                    <label class="qrp-field">
+                                        <span class="qrp-field-label">Depth (@D)</span>
+                                        <input id="qrp_hidden_depth" class="text_pole" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(s.hiddenHistoryDepth) || 0))}">
+                                    </label>
+                                    <label class="qrp-field">
+                                        <span class="qrp-field-label">Role</span>
+                                        <select id="qrp_hidden_role" class="text_pole">
+                                            <option value="system">System</option>
+                                            <option value="user">User</option>
+                                            <option value="assistant">Assistant</option>
+                                        </select>
+                                    </label>
+                                </div>
+                                <small class="qrp-hint">Formatted with --- separators (newline + --- + newline + content + newline + --- + newline).</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_hidden_max_item">
+                                <div class="qrp-sub-title">Max messages (0 = unlimited)</div>
+                                <input id="qrp_hidden_max" class="text_pole" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(s.hiddenHistoryMax) || 0))}">
+                                <small class="qrp-hint">Maximum number of most recent matching hidden messages to include.</small>
+                            </div>
+                        </fieldset>
                     </div>
                 </div>
-                <div class="qrp-item" id="qrp_send_accent_item">
-                    ${switchHtml('qrp_send_accent', 'Highlight the button while an alter name is applied', s.sendButtonAccent, true)}
-                    <small class="qrp-desc qrp-desc-fold">Colors the send bar button with the theme's quote color when a name other than the original is selected and Entire prompt or QR text is on.</small>
-                </div>
-                <div class="qrp-item">
-                    ${switchHtml('qrp_editor_fix', 'Mobile touch fix for the QR editor', s.mobileEditorFix)}
-                    <small class="qrp-desc">On touch screens, the Context Menu list in the Quick Reply editor can only be dragged by its ☰ handle, so the dropdowns and checkboxes can be tapped. Turn this off if SillyTavern fixes the problem itself.</small>
-                </div>
-                <div class="qrp-item">
-                    ${switchHtml('qrp_sync_rename', 'Sync Context Menu links on QR set rename', s.syncContextOnRename)}
-                    <small class="qrp-desc">When you rename a Quick Reply Set, updates and saves Context Menu links referencing it across other sets and removes the leftover old set file so it is not duplicated on reload. Turn this off if SillyTavern fixes the problem itself.</small>
-                </div>
-                <small class="qrp-fold-hint">Click to expand: empty QR buttons, the send bar button and fixes.</small>
-            </fieldset>
 
+                ${cardOpen('other')}
+                    <div class="qrp-mod-body">
+                        <fieldset class="qrp-box">
+                            <div class="qrp-item">
+                                ${switchHtml('qrp_empty_menu', 'Hide ⋮ button on empty QRs', s.emptyQrOpensMenu, true)}
+                                <small class="qrp-desc qrp-desc-fold">For an empty Quick Reply (no message) with a Context Menu, hides its ⋮ button and opens the menu when you click the QR button itself. Works with or without popup mode.</small>
+                            </div>
+                            <div class="qrp-item">
+                                ${switchHtml('qrp_send_btn_opt', 'Show Char Placeholder button in the send bar', s.sendButton, true)}
+                                <small class="qrp-desc qrp-desc-fold">Adds a button to the message input bar that opens the Char Placeholder popup, so you don't have to go through the wand (Extensions) menu.</small>
+                                <div class="qrp-mode qrp-send-side">
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_send_side" value="left"><span>Left</span></label>
+                                    <label class="qrp-mode-opt"><input type="radio" name="qrp_send_side" value="right"><span>Right</span></label>
+                                </div>
+                            </div>
+                            <div class="qrp-item" id="qrp_send_accent_item">
+                                ${switchHtml('qrp_send_accent', 'Highlight the button while an alter name is applied', s.sendButtonAccent, true)}
+                                <small class="qrp-desc qrp-desc-fold">Colors the send bar button with the theme's quote color when a name other than the original is selected and Entire prompt or QR text is on.</small>
+                            </div>
+                            <div class="qrp-item">
+                                ${switchHtml('qrp_editor_fix', 'Mobile touch fix for the QR editor', s.mobileEditorFix)}
+                                <small class="qrp-desc">On touch screens, the Context Menu list in the Quick Reply editor can only be dragged by its ☰ handle, so the dropdowns and checkboxes can be tapped. Turn this off if SillyTavern fixes the problem itself.</small>
+                            </div>
+                            <div class="qrp-item">
+                                ${switchHtml('qrp_sync_rename', 'Sync Context Menu links on QR set rename', s.syncContextOnRename)}
+                                <small class="qrp-desc">When you rename a Quick Reply Set, updates and saves Context Menu links referencing it across other sets and removes the leftover old set file so it is not duplicated on reload. Turn this off if SillyTavern fixes the problem itself.</small>
+                            </div>
+                        </fieldset>
+                    </div>
+                </div>
+
+            </div>
         </div>
     </div>`;
 }
@@ -1818,9 +2080,22 @@ function updateDraftRangeUi(id, key, on) {
     if (resetBtn) resetBtn.disabled = dis;
 }
 
+function syncModState(key, on, inertBody = true) {
+    const root = document.getElementById('qrp_mods');
+    if (!root) return;
+    const card = root.querySelector(`.qrp-mod[data-qrp-card="${key}"]`);
+    if (card) {
+        card.classList.toggle('qrp-off', !on);
+        const body = card.querySelector('.qrp-mod-body');
+        if (body && inertBody) body.inert = !on;
+    }
+    root.querySelector(`.qrp-tab[data-qrp-tab="${key}"]`)?.classList.toggle('qrp-tab-off', !on);
+}
+
 function updateLayoutUi() {
     const s = getSettings();
     const on = !!s.enabled;
+    syncModState('popup', on, true);
     for (const [id, key] of DRAFT_RANGES) {
         $(`#${id}_item`).toggleClass('qrp-disabled', !on);
         $(`#${id}`).prop('disabled', !on);
@@ -1931,6 +2206,7 @@ function updateConnUi() {
     const s = getSettings();
     const on = !!s.profileEnabled;
     const mode = s.connMode === 'preset' ? 'preset' : 'profile';
+    syncModState('conn', on, false);
     $(`input[name="qrp_conn_mode"][value="${mode}"]`).prop('checked', true);
 
     const flags = [
@@ -2012,6 +2288,53 @@ function bindConnectionControls() {
     $('#qrp_model_add').on('click', addModelFromInput);
 }
 
+function updateHiddenHistoryUi() {
+    const s = getSettings();
+    const on = !!s.hiddenHistoryEnabled;
+    const pos = s.hiddenHistoryPos === 'depth' ? 'depth' : 'original';
+    const role = ['system', 'user', 'assistant'].includes(s.hiddenHistoryRole) ? s.hiddenHistoryRole : 'system';
+    syncModState('hidden', on, true);
+    $(`input[name="qrp_hidden_pos"][value="${pos}"]`).prop('checked', true);
+    $('#qrp_hidden_role').val(role);
+
+    const flags = [
+        ['qrp_hidden_pos_item', !on],
+        ['qrp_hidden_depth_item', !on || pos !== 'depth'],
+        ['qrp_hidden_max_item', !on],
+    ];
+    for (const [id, off] of flags) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        el.inert = off;
+        el.classList.toggle('qrp-disabled', off);
+    }
+}
+
+function bindHiddenHistoryControls() {
+    bindCheck('qrp_hidden_enabled', 'hiddenHistoryEnabled', updateHiddenHistoryUi);
+    $('input[name="qrp_hidden_pos"]').on('change', function () {
+        getSettings().hiddenHistoryPos = this.value === 'depth' ? 'depth' : 'original';
+        save();
+        updateHiddenHistoryUi();
+    });
+    $('#qrp_hidden_role').on('change', function () {
+        getSettings().hiddenHistoryRole = ['system', 'user', 'assistant'].includes(this.value) ? this.value : 'system';
+        save();
+    });
+    const bindNonNegInt = (id, key) => {
+        $(`#${id}`).on('change input', function () {
+            const val = Math.max(0, Math.floor(Number(this.value) || 0));
+            getSettings()[key] = val;
+            save();
+        }).on('blur', function () {
+            this.value = String(Math.max(0, Math.floor(Number(this.value) || 0)));
+        });
+    };
+    bindNonNegInt('qrp_hidden_depth', 'hiddenHistoryDepth');
+    bindNonNegInt('qrp_hidden_max', 'hiddenHistoryMax');
+    updateHiddenHistoryUi();
+}
+
 function updateSendSideUi() {
     const s = getSettings();
     $(`input[name="qrp_send_side"][value="${s.sendButtonSide === 'left' ? 'left' : 'right'}"]`).prop('checked', true);
@@ -2049,14 +2372,28 @@ function buildSettings() {
 
     bindPopupMenuControls();
     bindConnectionControls();
+    bindHiddenHistoryControls();
     bindOtherControls();
 
-    // 박스 접기/펼치기 (옵시디언 콜아웃 방식, 기본은 펼침)
-    onActivate($('.qrp-settings .qrp-fold-toggle, .qrp-settings .qrp-fold-hint'), (e) => {
-        const $box = $(e.currentTarget).closest('.qrp-box');
-        const collapsed = $box.toggleClass('qrp-collapsed').hasClass('qrp-collapsed');
-        $box.children('legend').attr('aria-expanded', String(!collapsed));
-    });
+    // 탭 전환: 눌린 탭만 열고, 이미 열린 탭을 다시 누르면 접힘
+    const root = document.getElementById('qrp_mods');
+    if (root) {
+        let activeTab = PANEL_TABS[0].key;
+        root.querySelectorAll('.qrp-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                const key = tab.dataset.qrpTab;
+                activeTab = (activeTab === key) ? null : key;
+                root.querySelectorAll('.qrp-tab').forEach(t => {
+                    const isOn = t.dataset.qrpTab === activeTab;
+                    t.classList.toggle('qrp-tab-active', isOn);
+                    t.setAttribute('aria-selected', String(isOn));
+                });
+                root.querySelectorAll('.qrp-mod').forEach(c => {
+                    c.classList.toggle('qrp-mod-active', c.dataset.qrpCard === activeTab);
+                });
+            });
+        });
+    }
 
     onActivate($('.qrp-settings .qrp-info-btn'), (e) => {
         e.preventDefault(); // label 안이라 막지 않으면 스위치가 같이 눌림

@@ -1,4 +1,4 @@
-/* QR Shift — 컨텍스트 메뉴를 중앙 팝업으로 표시 */
+/* QR Kit — 컨텍스트 메뉴를 중앙 팝업으로 표시 */
 
 /* =========================================================
    1. QR 팝업 모달
@@ -256,7 +256,138 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 
 .qrp-settings {
     --qrps-sp: var(--spacing, 0.25rem);
-    --qrps-divider: 1px dashed var(--qrps-line);
+    --qrps-divider: 1px dashed color-mix(in srgb, var(--qrps-line) 80%, transparent);
+}
+
+.qrp-settings .qrp-mods {
+    margin-top: calc(var(--qrps-sp) * 1.5);
+    margin-bottom: calc(var(--qrps-sp) * 3);
+}
+
+/* 탭 바: 테두리 없이 아이콘 위 / 글자 아래로 나란히 */
+.qrp-settings .qrp-tabs {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 0;
+    margin: calc(var(--qrps-sp) * 2) 0 0;
+    padding: 0;
+    border: 0;
+    overflow-x: auto;
+}
+
+.qrp-settings .qrp-tab {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: calc(var(--qrps-sp) * 0.5);
+    margin: 0;
+    padding: calc(var(--qrps-sp) * 2) var(--qrps-sp);
+    background: none !important;
+    border: 0 !important;
+    border-radius: 0;
+    color: var(--grey50, rgba(128, 128, 128, 0.9));
+    font: inherit;
+    line-height: 1.3;
+    text-align: center;
+    white-space: nowrap;
+    cursor: pointer;
+    -webkit-user-select: none;
+    user-select: none;
+    transition: color 0.2s ease-in-out;
+}
+
+.qrp-settings .qrp-tab-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4em;
+    height: 1.4em;
+    font-size: 1.2em;
+}
+
+.qrp-settings .qrp-tab-icon .qrp-ti {
+    width: 100%;
+    height: 100%;
+}
+
+.qrp-settings .qrp-tab-label {
+    font-size: 0.75em;
+}
+
+.qrp-settings .qrp-tab:hover {
+    color: var(--SmartThemeBodyColor, inherit);
+}
+
+.qrp-settings .qrp-tab.qrp-tab-active {
+    color: var(--qrps-accent);
+}
+
+.qrp-settings .qrp-tab.qrp-tab-off:not(.qrp-tab-active) {
+    opacity: 0.5;
+}
+
+/* 모듈 카드: 선택된 탭의 것만 표시 */
+.qrp-settings .qrp-mod {
+    display: none;
+    padding: 0;
+    border: 0;
+}
+
+.qrp-settings .qrp-mod.qrp-mod-active {
+    display: block;
+    margin-top: calc(var(--qrps-sp) * 3);
+}
+
+/* 카드 머리: 왼쪽 강조선 + 제목/설명 + 오른쪽 마스터 스위치 */
+.qrp-settings .qrp-mod-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: calc(var(--qrps-sp) * 3);
+    margin-bottom: calc(var(--qrps-sp) * 3);
+    padding: calc(var(--qrps-sp) * 2) calc(var(--qrps-sp) * 3);
+    border-left: 3px solid var(--qrps-accent);
+    border-radius: 0 var(--qrps-radius) var(--qrps-radius) 0;
+    background: var(--black30a);
+}
+
+.qrp-settings .qrp-mod-text {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
+.qrp-settings .qrp-head {
+    margin: 0 0 calc(var(--qrps-sp) * 0.5);
+    font-size: 1em;
+    font-weight: var(--qrps-strong);
+}
+
+.qrp-settings .qrp-mod-head .qrp-desc {
+    font-size: 0.8em;
+    opacity: 0.7;
+}
+
+.qrp-settings .qrp-mod.qrp-off .qrp-mod-text {
+    opacity: 0.6;
+}
+
+.qrp-settings .qrp-mod.qrp-off .qrp-mod-body:not(.qrp-mod-body-keep) {
+    opacity: 0.4;
+}
+
+.qrp-settings .qrp-mod.qrp-off .qrp-mod-body:not(.qrp-mod-body-keep) .qrp-item.qrp-disabled {
+    opacity: 1;
+}
+
+.qrp-settings .qrp-mod-body > .qrp-box:first-child {
+    margin-top: 0;
+}
+
+.qrp-settings .qrp-mod-body > .qrp-box:last-child {
+    margin-bottom: 0;
 }
 
 .qrp-settings .qrp-box {
@@ -312,11 +443,6 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     display: none !important;
 }
 
-/* 안내 문구가 맨 끝에 있으므로 그 앞 칸이 마지막 칸 */
-.qrp-settings .qrp-box > .qrp-item:nth-last-child(2) {
-    padding-bottom: 0;
-}
-
 .qrp-settings .qrp-item {
     padding: calc(var(--qrps-sp) * 3) 0;
 }
@@ -325,6 +451,7 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     border-top: var(--qrps-divider);
 }
 
+.qrp-settings .qrp-box > .qrp-item:first-child,
 .qrp-settings .qrp-box legend + .qrp-item {
     padding-top: 0;
 }
@@ -538,6 +665,32 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
 .qrp-settings .qrp-model-add:disabled {
     opacity: 0.35;
     cursor: not-allowed;
+}
+
+.qrp-settings .qrp-field-row {
+    display: flex;
+    align-items: flex-end;
+    gap: calc(var(--qrps-sp) * 2);
+}
+
+.qrp-settings .qrp-field {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--qrps-sp) * 1);
+    margin: 0;
+}
+
+.qrp-settings .qrp-field-label {
+    font-size: 0.85em;
+    opacity: 0.75;
+}
+
+.qrp-settings .qrp-field input.text_pole,
+.qrp-settings .qrp-field select.text_pole {
+    width: 100%;
+    margin: 0;
 }
 
 /* =========================================================
