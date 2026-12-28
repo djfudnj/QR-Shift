@@ -762,11 +762,11 @@ body.qrp-empty-menu .qr--button.qrp-empty-qr {
     margin-top: 0.5rem;
 }
 
-/* 이름 목록: Original name 포함 4개 이상이면 스크롤 */
+/* 이름 목록: Original name 포함 5개 이상이면 스크롤 */
 .qrp-name-popup .qrp-popup-scroll {
     --qrp-row: 2.8em;                 /* [수치 조절] 한 줄 높이 */
-    /* 3줄 + 4번째 줄 절반 (더 있다는 표시) */
-    max-height: calc(var(--qrp-row) * 3.5 + 1.5rem);
+    /* 4줄 + 5번째 줄 절반 (더 있다는 표시) */
+    max-height: calc(var(--qrp-row) * 4.5 + 2rem);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-width: none; /* 스크롤은 유지, 스크롤바만 숨김 */

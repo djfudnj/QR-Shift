@@ -41,7 +41,7 @@ const DEFAULTS = {
     mobileEditorFix: true,   // 모바일 QR 에디터 ☰ 핸들 드래그 보정
     syncContextOnRename: true, // QR 세트 이름 변경 시 컨텍스트 메뉴 연결 동기화 및 구 세트 파일 정리
 
-    // Char Placeholder 팝업 (Name, Scope, Group)
+    // Char Placeholder 팝업 (Name, Group)
     charName: '',
     bookmarks: [],
     swapUser: false,
@@ -1237,7 +1237,7 @@ function warnIfQrUnhooked(scope) {
 }
 
 // =========================================================
-// 4. Char Placeholder - 팝업 (탭 순서: Name, Scope, Group, Connection)
+// 4. Char Placeholder - 팝업 (탭 순서: Name, Group, Connection)
 // =========================================================
 
 // 팝업 안 스위치 행은 키보드로도 켜고 끌 수 있음
@@ -1317,28 +1317,30 @@ function renderNameTab($page, rerender) {
     });
 
     const $swapSection = $('<div class="qrp-popup-section"></div>').appendTo($page);
-    addSettingToggle($swapSection, 'fa-solid fa-right-left', 'Swap {{char}} ↔ {{user}}', 'swapUser');
-    // 스위치 이름 바로 옆의 info 아이콘: 누를 때만 설명 표시
+    // 스위치 위 제목 + info 아이콘: 누를 때만 스위치 아래에 설명 표시
     const $info = $('<i class="fa-solid fa-circle-info qrp-popup-info" role="button" tabindex="0" title="What is this?" aria-label="What is this?"></i>')
         .toggleClass('qrp-active', swapInfoOpen)
-        .attr('aria-expanded', String(swapInfoOpen))
-        .insertAfter($swapSection.find('.qrp-popup-label'));
+        .attr('aria-expanded', String(swapInfoOpen));
+    $('<div class="qrp-popup-seg-title"></div>')
+        .append($('<span></span>').text('Swap char and user'), $info)
+        .appendTo($swapSection);
+    addSettingToggle($swapSection, 'fa-solid fa-right-left', 'Swap {{char}} ↔ {{user}}', 'swapUser');
     const $desc = $('<div class="qrp-popup-seg-desc"></div>')
         .text('Swapped only while this is on. Turn it off and {{char}} / {{user}} go back to normal; nothing is changed permanently.')
         .toggleClass('qrp-open', swapInfoOpen)
         .appendTo($swapSection);
-    onActivate($info, (e) => {
-        e.preventDefault();  // label 안이라 막지 않으면 스위치가 같이 눌림
-        e.stopPropagation();
+    onActivate($info, () => {
         swapInfoOpen = !swapInfoOpen;
         $info.toggleClass('qrp-active', swapInfoOpen).attr('aria-expanded', String(swapInfoOpen));
         $desc.toggleClass('qrp-open', swapInfoOpen);
     });
+
+    renderScopeSection($page, rerender); // Name 탭 하단 (섹션 사이는 점선)
 }
 
-let scopeInfoOpen = false; // Scope 탭 설명 펼침 상태
+let scopeInfoOpen = false; // Name 탭 Scope 설명 펼침 상태
 
-function renderScopeTab($page, rerender) {
+function renderScopeSection($page, rerender) {
     const kind = storeKind();
     const $scope = $('<div class="qrp-popup-section"></div>').appendTo($page);
     const store = readStore();
@@ -1528,7 +1530,6 @@ const POPUP_HINTS = {
 
 const TAB_RENDERERS = {
     name: renderNameTab,
-    scope: renderScopeTab,
     placeholders: renderGroupTab,
     connection: renderConnectionTab,
 };
@@ -1566,7 +1567,7 @@ async function openNamePopup() {
     $root.append($('<h3 class="qrp-popup-title"></h3>').text('Char Placeholder'));
 
     const $tabs = $('<div class="qrp-popup-tabs"></div>').appendTo($root);
-    const tabs = [['name', 'Name'], ['scope', 'Scope'], ['placeholders', 'Group']];
+    const tabs = [['name', 'Name'], ['placeholders', 'Group']];
     if (getSettings().connTab) tabs.push(['connection', 'Connection']);
     const tabEls = new Map();
     const $page = $('<div class="qrp-popup-page"></div>').appendTo($root);
