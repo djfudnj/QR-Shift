@@ -50,9 +50,8 @@ Turn it on in the **Connection** tab, then choose **Connection Profile** or **Pr
 Turn it on in the **History** tab. It applies to Quick Replies that use `name=` with `/sendas`, `/sys`, or `/comment`.
 
 ### Features
-* **Name Matching**: Includes hidden command messages with the same name during `/gen` and `/genraw`.
-* **Insertion Position**: Use the original position, or insert in-chat at a chosen depth and role.
-* **Limits**: Set a maximum message count, or exclude specific names per character or group.
+* When a Quick Reply runs `/gen` or `/genraw`, hidden command messages with the same name as the one it sends can be included in the context. You can set how many to include.
+* Choose command message names to keep out of the context, even while this feature is on.
 
 <br>
 
@@ -66,11 +65,13 @@ Turn it on in the **History** tab. It applies to Quick Replies that use `name=` 
 ### How to Use
 Open **Char Placeholder** from the wand menu, or from the optional send bar button.
 
+
 ### Features
-* **Alter Names**: Save names and pick one to replace `{{char}}`, per character or group chat.
+* **Alter Names**: Save names per character or group chat, and pick one to replace `{{char}}`.
+  e.g.) In an "Undertale" bot, an OOC Quick Reply using `/gen` can treat `{{char}}` as "Sans" instead of "Undertale". (still sounds complicated tho..)
 * **Swap**: Swap `{{char}}` and `{{user}}`.
 * **Scope**: Apply to QR text, the entire prompt, or both.
-* **Group Macros**: Also replace `{{group}}`, `{{groupNotMuted}}`, and `{{notChar}}`.
+* **Group Macros**: Optionally replace `{{group}}`, `{{groupNotMuted}}`, and `{{notChar}}` with the chosen name too.
 
 <br>
 
@@ -81,8 +82,13 @@ Open **Char Placeholder** from the wand menu, or from the optional send bar butt
 
 ### Features
 
-
 * **Empty QRs**: Click an empty Quick Reply to open its context menu.
+
+  for Empty QRs, CTX menu changes from this
+<img width="117" height="43" alt="image" src="https://github.com/user-attachments/assets/46d42b39-4337-490f-9f9d-eb3dbd0e6836" /> to <img width="65" height="43" alt="image" src="https://github.com/user-attachments/assets/fe99ddd2-4a6c-44df-b0a3-567a1e9bb64a" />
+
 * **Send Bar Button**: Add a Char Placeholder shortcut on the left or right.
 * **Mobile Touch Fix**: Drag context menu entries in the QR editor only by the ☰ handle.
+   <img width="476" height="133" alt="image" src="https://github.com/user-attachments/assets/44039087-4b4d-48a9-8920-003402d3b61e" />
+
 * **Rename Sync** *(experimental)*: Keep context menu links when renaming a QR set. (But may have an issue)
