@@ -16,7 +16,7 @@ const DEFAULTS = {
     enabled: true,
     columns: 2,              // [수치 조절] 기본 열 개수 (1~4)
     width: 460,              // [수치 조절] 기본 팝업 너비 (px)
-    maxHeight: 78,           // [수치 조절] 기본 팝업 최대 세로 높이 (dvh, %)
+    maxHeight: 60,           // [수치 조절] 기본 팝업 최대 세로 높이 (dvh, %)
     opacity: 100,            // 팝업 배경 불투명도 (%), 100 = 테마 색 그대로
     shadow: true,            // 팝업 테두리 그림자
     dim: false,               // 팝업 뒤 화면 어둡게 + 흐리게
