@@ -1266,7 +1266,7 @@ let qrPatched = false;
 
 function transformQrMessage(message) {
     if (typeof message !== 'string') return null;
-    if (!/\/(gen|genraw|sendas)\b/.test(message)) return null;
+    if (!/\/(gen|genraw|sendas|send|sys|comment)\b/.test(message)) return null;
     const { name: charName, scope } = readStore();
     if (!hasScope(scope, 'qr')) return null;
     const swap = !!getSettings().swapUser;
@@ -1600,7 +1600,7 @@ function renderScopeSection($page, rerender) {
         .toggleClass('qrp-open', scopeInfoOpen)
         .append($('<div></div>').text('Turn on either, both or neither. With both off, nothing is replaced.'))
         .append($('<div></div>').text('Entire prompt: applies to the card, lorebook, persona and chat history while /gen or /genraw runs. Not applied to Quick Reply text.'))
-        .append($('<div></div>').text('QR text: affects the {{char}} / {{user}} placeholders in a Quick Reply that contains /gen, /genraw or /sendas, when you run it with its button. Not applied to commands typed in chat.'));
+        .append($('<div></div>').text('QR text: affects the {{char}} / {{user}} placeholders in a Quick Reply that contains /gen, /genraw, /send, /sendas, /sys or /comment, when you run it with its button. Not applied to commands typed in chat.'));
     const toggleInfo = () => {
         scopeInfoOpen = !scopeInfoOpen;
         $info.toggleClass('qrp-active', scopeInfoOpen);
