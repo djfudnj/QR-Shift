@@ -16,6 +16,7 @@ const DEFAULTS = {
     enabled: true,
     columns: 2,              // [수치 조절] 기본 열 개수 (1~4)
     width: 460,              // [수치 조절] 기본 팝업 너비 (px)
+    maxHeight: 78,           // [수치 조절] 기본 팝업 최대 세로 높이 (dvh, %)
     opacity: 100,            // 팝업 배경 불투명도 (%), 100 = 테마 색 그대로
     shadow: true,            // 팝업 테두리 그림자
     dim: false,               // 팝업 뒤 화면 어둡게 + 흐리게
@@ -39,6 +40,8 @@ const DEFAULTS = {
     hiddenHistoryDepth: 1,        // Depth 위치일 때 @D 값 (0 이상)
     hiddenHistoryRole: 'system',  // Depth 위치일 때 Role: 'system' | 'user' | 'assistant'
     hiddenHistoryMax: 0,          // 최대 삽입 개수 (0 = 무제한)
+    hiddenHistoryExcludedByChar: {}, // 캐릭터/그룹별 추적 제외 /sendas name 목록
+    hiddenHistoryExcludedGlobal: [], // 캐릭터/그룹 미선택 시 추적 제외 /sendas name 목록
 
     // Other Settings
     emptyQrOpensMenu: false, // 빈 QR 클릭 시 메뉴 바로 열기
@@ -128,6 +131,7 @@ function getSettings() {
     // 초기화 버튼이 되돌릴 값 (슬라이더 값과 별개)
     s.columnsSaved ??= s.columns;
     s.widthSaved ??= s.width;
+    s.maxHeightSaved ??= s.maxHeight;
     s.opacitySaved ??= s.opacity;
     initializedSettings = s;
     return s;
@@ -148,6 +152,7 @@ function applySettings() {
     const root = document.documentElement;
     root.style.setProperty('--qrp-cols', String(s.columns));
     root.style.setProperty('--qrp-width', `${s.width}px`);
+    root.style.setProperty('--qrp-max-height', `${s.maxHeight}dvh`);
     root.style.setProperty('--qrp-opacity', `${s.opacity}%`);
     document.body.classList.toggle('qrp-on', !!s.enabled);
     document.body.classList.toggle('qrp-no-shadow', !s.shadow);
@@ -501,6 +506,77 @@ function currentQrTargetName() {
     return qrTargetNameStack.length ? qrTargetNameStack[qrTargetNameStack.length - 1] : '';
 }
 
+function sanitizeExcludeName(v) {
+    return String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 100);
+}
+
+const cleanExcludeNames = (list) => cleanList(list, sanitizeExcludeName);
+
+function getHiddenExcludeMap() {
+    const s = getSettings();
+    if (!s.hiddenHistoryExcludedByChar || typeof s.hiddenHistoryExcludedByChar !== 'object' || Array.isArray(s.hiddenHistoryExcludedByChar)) {
+        s.hiddenHistoryExcludedByChar = {};
+    }
+    return s.hiddenHistoryExcludedByChar;
+}
+
+function hiddenExcludeScope() {
+    const current = currentCharacter();
+    if (current) {
+        return {
+            kind: 'character',
+            key: characterStoreKey(current),
+            label: current.character.name || characterStoreKey(current),
+        };
+    }
+    const ctx = getCtx();
+    if (ctx.groupId) {
+        const group = ctx.groups?.find?.(g => g.id === ctx.groupId);
+        return {
+            kind: 'group',
+            key: `group:${ctx.groupId}`,
+            label: group?.name || 'this group',
+        };
+    }
+    return { kind: 'global', key: null, label: '' };
+}
+
+function getHiddenExcludedNames() {
+    const scope = hiddenExcludeScope();
+    if (scope.key) {
+        const map = getHiddenExcludeMap();
+        return cleanExcludeNames(Object.prototype.hasOwnProperty.call(map, scope.key) ? map[scope.key] : []);
+    }
+    return cleanExcludeNames(getSettings().hiddenHistoryExcludedGlobal);
+}
+
+function setHiddenExcludedNames(list) {
+    const cleaned = cleanExcludeNames(list);
+    const scope = hiddenExcludeScope();
+    if (scope.key) {
+        const map = getHiddenExcludeMap();
+        if (cleaned.length) map[scope.key] = cleaned;
+        else delete map[scope.key];
+    } else {
+        getSettings().hiddenHistoryExcludedGlobal = cleaned;
+    }
+    save();
+    return cleaned;
+}
+
+function isHiddenHistoryExcluded(targetName) {
+    if (!targetName) return false;
+    const list = getHiddenExcludedNames();
+    if (!list.length) return false;
+    const ctx = getCtx();
+    const sub = typeof ctx.substituteParams === 'function' ? ctx.substituteParams : null;
+    for (const raw of list) {
+        if (raw === targetName) return true;
+        if (sub && String(sub(raw) ?? '').trim() === targetName) return true;
+    }
+    return false;
+}
+
 function extractQrTargetName(message) {
     if (typeof message !== 'string' || !message) return '';
     let raw = '';
@@ -549,7 +625,7 @@ function prepareHiddenHistory(cmdName, args) {
     const s = getSettings();
     if (!s.hiddenHistoryEnabled) return { args, cleanup: null };
     const targetName = currentQrTargetName();
-    if (!targetName) return { args, cleanup: null };
+    if (!targetName || isHiddenHistoryExcluded(targetName)) return { args, cleanup: null };
 
     const messages = collectHiddenSlashMessages(targetName, s.hiddenHistoryMax);
     if (!messages.length) return { args, cleanup: null };
@@ -612,7 +688,8 @@ function wrapCommand(name) {
         const swap = promptScope && !!s.swapUser;
         const extras = promptScope && charName ? enabledExtras() : [];
         const useRun = useConn || !!charName || swap;
-        const useHidden = !!s.hiddenHistoryEnabled && !!currentQrTargetName();
+        const targetName = currentQrTargetName();
+        const useHidden = !!s.hiddenHistoryEnabled && !!targetName && !isHiddenHistoryExcluded(targetName);
         if (!useRun && !useHidden) return orig.apply(this, args);
 
         let hiddenCleanup = null;
@@ -1879,6 +1956,14 @@ function settingsHtml(s) {
                                 <input type="range" id="qrp_width" class="qrp-range" min="240" max="720" step="10" value="${s.width}">
                                 <small class="qrp-hint">On narrow screens the popup never exceeds 92% of the screen width, so a larger value has no effect on phones.</small>
                             </div>
+                            <div class="qrp-item" id="qrp_max_height_item">
+                                <div class="qrp-head-row">
+                                    <span class="qrp-opt-title">Popup max height <b id="qrp_max_height_val">${s.maxHeight}</b>% ${dirtyHtml('qrp_max_height')}</span>
+                                    ${draftButtons('qrp_max_height')}
+                                </div>
+                                <input type="range" id="qrp_max_height" class="qrp-range" min="20" max="90" step="2" value="${s.maxHeight}">
+                                <small class="qrp-hint">Limits the popup height as a percentage of the screen height; extra items scroll inside.</small>
+                            </div>
                             <div class="qrp-item" id="qrp_opacity_item">
                                 <div class="qrp-head-row">
                                     <span class="qrp-opt-title">Popup opacity <b id="qrp_opacity_val">${s.opacity}</b>% ${dirtyHtml('qrp_opacity')}</span>
@@ -1919,8 +2004,8 @@ function settingsHtml(s) {
                     <div class="qrp-mod-body qrp-mod-body-keep">
                         <fieldset class="qrp-box">
                             <div class="qrp-item" id="qrp_conn_auto_item">
-                                ${switchHtml('qrp_conn_auto_only', 'Auto-Execute QRs only', s.connAutoExecOnly)}
-                                <small class="qrp-desc">Only switches the connection when /gen or /genraw is triggered by an Auto-Execute Quick Reply (startup, user/AI message, chat change, new chat, group member draft, before generation, etc.). Manual QR clicks and typed commands keep the current connection.</small>
+                                ${switchHtml('qrp_conn_auto_only', 'Auto-Execute QRs only', s.connAutoExecOnly, true)}
+                                <small class="qrp-desc qrp-desc-fold">Only switches the connection when /gen or /genraw is triggered by an Auto-Execute Quick Reply (startup, user/AI message, chat change, new chat, group member draft, before generation, etc.). Manual QR clicks and typed commands keep the current connection.</small>
                             </div>
                             <div class="qrp-item" id="qrp_conn_mode_item">
                                 <div class="qrp-mode">
@@ -1930,12 +2015,18 @@ function settingsHtml(s) {
                                 <small class="qrp-desc">Only the selected mode is applied. Settings in the other mode are kept but ignored.</small>
                             </div>
                             <div class="qrp-item" id="qrp_conn_profile_item">
-                                <div class="qrp-sub-title">Connection Profile</div>
+                                <div class="qrp-sub-title">
+                                    <span>Connection Profile</span>
+                                    <i id="qrp_profile_info" class="fa-solid fa-circle-info qrp-info-btn" role="button" tabindex="0" title="What is this?" aria-label="What is this?" aria-expanded="false"></i>
+                                </div>
                                 <select id="qrp_profile_id" class="text_pole"></select>
-                                <small id="qrp_profile_hint" class="qrp-hint"></small>
+                                <small id="qrp_profile_hint" class="qrp-hint qrp-desc-fold"></small>
                             </div>
                             <div class="qrp-item" id="qrp_conn_preset_item">
-                                <div class="qrp-sub-title">Preset + Model</div>
+                                <div class="qrp-sub-title">
+                                    <span>Preset + Model</span>
+                                    <i class="fa-solid fa-circle-info qrp-info-btn" role="button" tabindex="0" title="What is this?" aria-label="What is this?" aria-expanded="false"></i>
+                                </div>
                                 <select id="qrp_preset" class="text_pole"></select>
                                 <select id="qrp_source" class="text_pole"></select>
                                 <div class="qrp-model-row">
@@ -1950,7 +2041,7 @@ function settingsHtml(s) {
                                            placeholder="Enter a model ID (e.g. gemini-2.5-flash)" value="">
                                     <button type="button" class="qrp-model-add" id="qrp_model_add" disabled>Add model</button>
                                 </div>
-                                <small class="qrp-hint">Chat Completion only. Applied in this order: preset, source, model. Leave Preset on "(No change)" to switch only the source/model without losing unsaved edits in your current preset.</small>
+                                <small class="qrp-hint qrp-desc-fold">Chat Completion only. Applied in this order: preset, source, model. Leave Preset on "(No change)" to switch only the source/model without losing unsaved edits in your current preset.</small>
                             </div>
                             <div class="qrp-item">
                                 ${switchHtml('qrp_conn_tab', 'Show Connection tab in Char Placeholder', s.connTab)}
@@ -1993,6 +2084,16 @@ function settingsHtml(s) {
                                 <div class="qrp-sub-title">Max messages (0 = unlimited)</div>
                                 <input id="qrp_hidden_max" class="text_pole" type="number" min="0" step="1" value="${Math.max(0, Math.floor(Number(s.hiddenHistoryMax) || 0))}">
                                 <small class="qrp-hint">Maximum number of most recent matching hidden messages to include.</small>
+                            </div>
+                            <div class="qrp-item" id="qrp_hidden_exclude_item">
+                                <div class="qrp-sub-title">Excluded /sendas names</div>
+                                <div class="qrp-model-row">
+                                    <input id="qrp_hidden_exclude_input" class="text_pole" type="text" autocomplete="off"
+                                           placeholder="Enter a /sendas name to exclude" value="">
+                                    <button type="button" class="qrp-model-add" id="qrp_hidden_exclude_add" disabled>Add</button>
+                                </div>
+                                <div id="qrp_hidden_exclude_list" class="qrp-chip-list"></div>
+                                <small id="qrp_hidden_exclude_hint" class="qrp-hint"></small>
                             </div>
                         </fieldset>
                     </div>
@@ -2037,6 +2138,7 @@ function settingsHtml(s) {
 const DRAFT_RANGES = [
     ['qrp_cols', 'columns', '--qrp-cols', ''],
     ['qrp_width', 'width', '--qrp-width', 'px'],
+    ['qrp_max_height', 'maxHeight', '--qrp-max-height', 'dvh'],
     ['qrp_opacity', 'opacity', '--qrp-opacity', '%'],
 ];
 
@@ -2159,9 +2261,12 @@ function refreshProfileSelect() {
     fillSelect($('#qrp_profile_id'),
         profiles.map(p => ({ value: p.id, text: p.name })),
         getSettings().profileId, '(No change)');
-    $('#qrp_profile_hint').text(hasProfiles
-        ? 'Switches to this saved Connection Profile (API, model, templates, etc.). Save your main connection as a profile too so it restores cleanly (switching reloads saved presets, discarding unsaved preset edits).'
-        : 'The Connection Manager extension was not found (it may be disabled, or no profiles exist).');
+    $('#qrp_profile_hint')
+        .text(hasProfiles
+            ? 'Switches to this saved Connection Profile (API, model, templates, etc.). Save your main connection as a profile too so it restores cleanly (switching reloads saved presets, discarding unsaved preset edits).'
+            : 'The Connection Manager extension was not found (it may be disabled, or no profiles exist).')
+        .toggleClass('qrp-desc-fold', hasProfiles);
+    $('#qrp_profile_info').prop('hidden', !hasProfiles);
     $('input[name="qrp_conn_mode"][value="profile"]').prop('disabled', !hasProfiles);
 }
 
@@ -2288,6 +2393,43 @@ function bindConnectionControls() {
     $('#qrp_model_add').on('click', addModelFromInput);
 }
 
+function updateHiddenExcludeAddBtn() {
+    const v = sanitizeExcludeName($('#qrp_hidden_exclude_input').val());
+    $('#qrp_hidden_exclude_add').prop('disabled', !v);
+}
+
+function refreshHiddenExcludeUi() {
+    const $list = $('#qrp_hidden_exclude_list');
+    if (!$list.length) return;
+    const scope = hiddenExcludeScope();
+    const names = getHiddenExcludedNames();
+
+    $list.empty();
+    if (!names.length) {
+        $list.append($('<span class="qrp-chip-empty"></span>').text('No excluded names.'));
+    } else {
+        for (const name of names) {
+            const $chip = $('<span class="qrp-chip"></span>')
+                .append($('<span class="qrp-chip-text"></span>').text(name).attr('title', name));
+            const $del = $('<button type="button" class="qrp-chip-del" title="Remove" aria-label="Remove"><i class="fa-solid fa-xmark"></i></button>')
+                .on('click', () => {
+                    setHiddenExcludedNames(getHiddenExcludedNames().filter(n => n !== name));
+                    refreshHiddenExcludeUi();
+                });
+            $chip.append($del);
+            $list.append($chip);
+        }
+    }
+
+    const scopeHint = scope.kind === 'character'
+        ? `Saved for this character (${scope.label}).`
+        : scope.kind === 'group'
+            ? `Saved for this group (${scope.label}).`
+            : 'No character or group is open, so this is saved globally.';
+    $('#qrp_hidden_exclude_hint').text(`Matching /sendas names are skipped by Hidden Slash History. ${scopeHint}`);
+    updateHiddenExcludeAddBtn();
+}
+
 function updateHiddenHistoryUi() {
     const s = getSettings();
     const on = !!s.hiddenHistoryEnabled;
@@ -2301,6 +2443,7 @@ function updateHiddenHistoryUi() {
         ['qrp_hidden_pos_item', !on],
         ['qrp_hidden_depth_item', !on || pos !== 'depth'],
         ['qrp_hidden_max_item', !on],
+        ['qrp_hidden_exclude_item', !on],
     ];
     for (const [id, off] of flags) {
         const el = document.getElementById(id);
@@ -2332,6 +2475,24 @@ function bindHiddenHistoryControls() {
     };
     bindNonNegInt('qrp_hidden_depth', 'hiddenHistoryDepth');
     bindNonNegInt('qrp_hidden_max', 'hiddenHistoryMax');
+
+    const addExcludeFromInput = () => {
+        const v = sanitizeExcludeName($('#qrp_hidden_exclude_input').val());
+        if (!v) return;
+        const list = getHiddenExcludedNames();
+        if (!list.includes(v)) setHiddenExcludedNames([...list, v]);
+        $('#qrp_hidden_exclude_input').val('');
+        refreshHiddenExcludeUi();
+    };
+    $('#qrp_hidden_exclude_input').on('input', updateHiddenExcludeAddBtn);
+    $('#qrp_hidden_exclude_input').on('keydown', (e) => {
+        if (e.key !== 'Enter') return;
+        e.preventDefault();
+        addExcludeFromInput();
+    });
+    $('#qrp_hidden_exclude_add').on('click', addExcludeFromInput);
+
+    refreshHiddenExcludeUi();
     updateHiddenHistoryUi();
 }
 
@@ -2434,8 +2595,12 @@ jQuery(() => {
         refreshProfileSelect();
         refreshPresetSelect();
         refreshSourceSelect();
+        refreshHiddenExcludeUi();
         updateConnUi();
     });
-    // 캐릭터/채팅을 바꾸면 버튼 색상 갱신
-    eventSource?.on?.(event_types?.CHAT_CHANGED, updateSendButtonColor);
+    // 캐릭터/채팅을 바꾸면 버튼 색상 및 캐릭터별 제외 목록 갱신
+    eventSource?.on?.(event_types?.CHAT_CHANGED, () => {
+        updateSendButtonColor();
+        refreshHiddenExcludeUi();
+    });
 });
