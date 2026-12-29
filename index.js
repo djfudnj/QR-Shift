@@ -49,11 +49,11 @@ const DEFAULTS = {
     sendButtonSide: 'right', // 버튼 위치: 'right' | 'left'
     sendButtonAccent: true,  // 대체 이름이 적용 중이면 버튼을 quote 색상으로 표시
     mobileEditorFix: true,   // 모바일 QR 에디터 ☰ 핸들 드래그 보정
-    syncContextOnRename: true, // QR 세트 이름 변경 시 컨텍스트 메뉴 연결 동기화 및 구 세트 파일 정리
+    syncContextOnRename: false, // QR 세트 이름 변경 시 컨텍스트 메뉴 연결 동기화 및 구 세트 파일 정리
 
     // Char Placeholder 팝업 (Name, Group)
     charName: '',
-    bookmarks: [],
+    charbookmarks: [],
     swapUser: false,
     scope: 'qr',             // 적용 범위: 'prompt' (카드·로어북 등) | 'qr' (QR 문구) | 'both' | 'none'
     charStores: {},          // 캐릭터별(avatar 키) Char Placeholder 저장소
@@ -110,6 +110,18 @@ const cleanSavedModels = (list) => cleanList(list, sanitizeModel);
 // 이전 버전의 설정 키 정리
 function migrateSettings(s) {
     if (s.columns === undefined && s.columnsPC !== undefined) s.columns = s.columnsPC;
+    if (s.charbookmarks === undefined && s.bookmarks !== undefined) {
+        s.charbookmarks = s.bookmarks;
+    }
+    delete s.bookmarks;
+    if (s.charStores && typeof s.charStores === 'object' && !Array.isArray(s.charStores)) {
+        for (const entry of Object.values(s.charStores)) {
+            if (entry && typeof entry === 'object' && entry.charbookmarks === undefined && entry.bookmarks !== undefined) {
+                entry.charbookmarks = entry.bookmarks;
+                delete entry.bookmarks;
+            }
+        }
+    }
     for (const key of ['columnsPC', 'columnsMobile', 'blur', 'applyGen', 'applyGenraw']) delete s[key];
 }
 
@@ -1077,15 +1089,15 @@ function readStore() {
         raw = getCtx().chatMetadata?.[CHAR_FIELD];
     } else {
         const s = getSettings();
-        raw = { name: s.charName, bookmarks: s.bookmarks, scope: s.scope };
+        raw = { name: s.charName, charbookmarks: s.charbookmarks, scope: s.scope };
     }
     const scope = cleanScope(raw?.scope);
-    return { name: sanitizeName(raw?.name), bookmarks: cleanBookmarks(raw?.bookmarks), scope };
+    return { name: sanitizeName(raw?.name), charbookmarks: cleanBookmarks(raw?.charbookmarks ?? raw?.bookmarks), scope };
 }
 
 async function writeStore(data) {
     const kind = storeKind();
-    const value = { name: sanitizeName(data.name), bookmarks: cleanBookmarks(data.bookmarks) };
+    const value = { name: sanitizeName(data.name), charbookmarks: cleanBookmarks(data.charbookmarks) };
     value.scope = cleanScope(data.scope);
     if (kind === 'character') {
         const key = characterStoreKey(currentCharacter());
@@ -1100,7 +1112,7 @@ async function writeStore(data) {
     } else {
         const s = getSettings();
         s.charName = value.name;
-        s.bookmarks = value.bookmarks;
+        s.charbookmarks = value.charbookmarks;
         s.scope = value.scope;
         save();
     }
@@ -1131,16 +1143,16 @@ async function addBookmark(v) {
     const name = sanitizeName(v);
     if (!name) return false;
     const store = readStore();
-    if (store.bookmarks.includes(name)) {
+    if (store.charbookmarks.includes(name)) {
         warn(`"${name}" is already in the list.`);
         return false;
     }
-    return trySaveStore({ ...store, bookmarks: [...store.bookmarks, name] }, 'Failed to add the alter name');
+    return trySaveStore({ ...store, charbookmarks: [...store.charbookmarks, name] }, 'Failed to add the alter name');
 }
 
 async function removeBookmark(name) {
     const store = readStore();
-    await trySaveStore({ ...store, bookmarks: store.bookmarks.filter(n => n !== name) }, 'Failed to remove the alter name');
+    await trySaveStore({ ...store, charbookmarks: store.charbookmarks.filter(n => n !== name) }, 'Failed to remove the alter name');
 }
 
 async function setCharName(v) {
@@ -1506,7 +1518,7 @@ let swapInfoOpen = false; // Name 탭 Swap 설명 펼침 상태
 
 function renderNameTab($page, rerender) {
     const { callGenericPopup, POPUP_TYPE } = getCtx();
-    const { name: current, bookmarks } = readStore();
+    const { name: current, charbookmarks } = readStore();
     const $names = $('<div class="qrp-popup-section"></div>').appendTo($page);
     $names.append($('<div class="qrp-popup-note"></div>').text(
         `Replaces the {{char}} placeholder with the name you choose. ${POPUP_HINTS[storeKind()]}`));
@@ -1520,7 +1532,7 @@ function renderNameTab($page, rerender) {
     };
 
     addNameItem($list, 'fa-solid fa-user', 'Original name', { active: !current, onClick: (e) => pick('', e) });
-    for (const name of bookmarks) {
+    for (const name of charbookmarks) {
         addNameItem($list, '', name, {
             active: name === current,
             onClick: (e) => pick(name, e),
@@ -2123,7 +2135,7 @@ function settingsHtml(s) {
                                 <small class="qrp-desc">On touch screens, the Context Menu list in the Quick Reply editor can only be dragged by its ☰ handle, so the dropdowns and checkboxes can be tapped. Turn this off if SillyTavern fixes the problem itself.</small>
                             </div>
                             <div class="qrp-item">
-                                ${switchHtml('qrp_sync_rename', 'Sync Context Menu links on QR set rename', s.syncContextOnRename)}
+                                ${switchHtml('qrp_sync_rename', '(experimental) Sync Context Menu links on QR set rename', s.syncContextOnRename)}
                                 <small class="qrp-desc">When you rename a Quick Reply Set, updates and saves Context Menu links referencing it across other sets and removes the leftover old set file so it is not duplicated on reload. Turn this off if SillyTavern fixes the problem itself.</small>
                             </div>
                         </fieldset>
